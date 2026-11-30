@@ -142,6 +142,38 @@ describe("Slack interaction routes", async () => {
 		assert.deepStrictEqual(fetchCalls, []);
 	});
 
+	test("acknowledges the reviewer's finance review link button without replying", async () => {
+		resetDatabase();
+		process.env.SLACK_SIGNING_SECRET = "test-secret";
+
+		const fetchCalls: string[] = [];
+		globalThis.fetch = (async (input) => {
+			fetchCalls.push(String(input));
+			return new Response("ok", { status: 200 });
+		}) as typeof fetch;
+
+		const signed = signedSlackPayload(
+			{
+				type: "block_actions",
+				user: { id: "UREVIEWER" },
+				response_url: "https://hooks.slack.test/response",
+				actions: [{ action_id: "open_reimbursement_review" }],
+			},
+			"test-secret",
+		);
+
+		const response = await app.inject({
+			method: "POST",
+			url: "/api/slack/interactions",
+			headers: signed.headers,
+			payload: signed.body,
+		});
+
+		assert.strictEqual(response.statusCode, 200);
+		assert.strictEqual(response.body, "");
+		assert.deepStrictEqual(fetchCalls, []);
+	});
+
 	test("still answers unknown Slack actions with an ephemeral acknowledgement", async () => {
 		resetDatabase();
 		process.env.SLACK_SIGNING_SECRET = "test-secret";
