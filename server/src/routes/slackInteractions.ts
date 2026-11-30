@@ -10,6 +10,7 @@ import { fetchWithTimeout } from "../lib/fetchWithTimeout.js";
 import {
 	decodeReimbursementActionValue,
 	getSlackUserEmailById,
+	REIMBURSEMENT_REVIEW_LINK_ACTION_ID,
 	REIMBURSEMENT_STATUS_LINK_ACTION_ID,
 } from "../lib/slackNotifier.js";
 import { getSupabase } from "../lib/supabase.js";
@@ -522,9 +523,12 @@ export async function slackInteractionRoutes(server: FastifyInstance) {
 			return reply.status(200).send();
 		}
 
-		// Link button in requester status DMs: Slack opens the URL client-side and
+		// Link buttons in reimbursement DMs: Slack opens the URL client-side and
 		// only needs the 200; an ephemeral reply here would just be noise.
-		if (actionId === REIMBURSEMENT_STATUS_LINK_ACTION_ID) {
+		if (
+			actionId === REIMBURSEMENT_STATUS_LINK_ACTION_ID ||
+			actionId === REIMBURSEMENT_REVIEW_LINK_ACTION_ID
+		) {
 			return reply.status(200).send();
 		}
 

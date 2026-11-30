@@ -468,6 +468,12 @@ function buildReimbursementMessage(
 	].join("\n");
 }
 
+/**
+ * Action id of the link button in reviewer DMs. Like the requester's link
+ * button below, the interactions route acknowledges its click without replying.
+ */
+export const REIMBURSEMENT_REVIEW_LINK_ACTION_ID = "open_reimbursement_review";
+
 function buildReimbursementBlocks(
 	payload: ReimbursementSlackNotification,
 ): SlackBlock[] | undefined {
@@ -505,7 +511,7 @@ function buildReimbursementBlocks(
 					type: "button",
 					text: { type: "plain_text", text: "Open finance review" },
 					url: payload.reviewUrl,
-					action_id: "open_reimbursement_review",
+					action_id: REIMBURSEMENT_REVIEW_LINK_ACTION_ID,
 				},
 				{
 					type: "button",
