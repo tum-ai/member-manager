@@ -34,7 +34,7 @@
 		"jszip": "^3.10.1",
 		"pdf-lib": "^1.17.1",
 		"pdfjs-dist": "^6.2.108",
-		"zod": "^4.4.3"
+		"zod": "^4.6.6"
 	},
 	"devDependencies": {
 		"@types/node": "^24.13.2",

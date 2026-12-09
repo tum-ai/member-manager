@@ -41,7 +41,7 @@
 		"tailwind-merge": "^3.6.0",
 		"write-excel-file": "^4.1.1",
 		"yup": "^1.7.1",
-		"zod": "^4.4.3"
+		"zod": "^4.6.6"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.4.16",
