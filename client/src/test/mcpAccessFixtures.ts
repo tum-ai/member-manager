@@ -11,6 +11,7 @@ export function mcpAccessEntry(
 		member_status: "active",
 		status: "pending",
 		role: null,
+		areas: ["main"],
 		requested_at: "2026-11-02T10:00:00Z",
 		decided_at: null,
 		decided_by: null,

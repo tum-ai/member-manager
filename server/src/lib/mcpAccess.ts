@@ -1,9 +1,12 @@
 import {
+	DEFAULT_MCP_ACCESS_AREAS,
 	MCP_ACCESS_ACTION_FROM,
+	type McpAccessArea,
 	type McpAccessDecision,
 	type McpAccessEntry,
 	type McpAccessRole,
 	type McpAccessStatus,
+	normalizeMcpAccessAreas,
 	type OwnMcpAccess,
 } from "@member-manager/shared";
 import { ConflictError, DatabaseError, NotFoundError } from "./errors.js";
@@ -19,6 +22,7 @@ interface McpAccessRow {
 	user_id: string;
 	status: McpAccessStatus;
 	role: McpAccessRole | null;
+	areas: McpAccessArea[];
 	requested_at: string;
 	decided_at: string | null;
 	decided_by: string | null;
@@ -37,7 +41,7 @@ interface MemberSummary {
 }
 
 const ROW_COLUMNS =
-	"user_id, status, role, requested_at, decided_at, decided_by, decision_note, last_seen_at, last_client_id, last_client_name";
+	"user_id, status, role, areas, requested_at, decided_at, decided_by, decision_note, last_seen_at, last_client_id, last_client_name";
 
 function memberName(member: MemberSummary | undefined): string | null {
 	if (!member) return null;
@@ -73,6 +77,7 @@ async function toEntries(rows: McpAccessRow[]): Promise<McpAccessEntry[]> {
 		const member = members.get(row.user_id);
 		return {
 			...row,
+			areas: normalizeMcpAccessAreas(row.areas),
 			name: memberName(member) ?? "Unknown member",
 			department: member?.department ?? null,
 			member_status: member?.member_status ?? null,
@@ -94,9 +99,47 @@ export async function listMcpAccess(): Promise<McpAccessEntry[]> {
 }
 
 /**
+ * The columns a decision writes besides `decided_at` and `decided_by`. Deny
+ * and revoke reset the areas to Main, the default the next approval starts
+ * from, so a declined row never holds a stale grant.
+ */
+function decisionChange(
+	decision: McpAccessDecision,
+): Partial<Pick<McpAccessRow, "status" | "role" | "areas" | "decision_note">> {
+	switch (decision.action) {
+		case "approve":
+			return {
+				status: "approved",
+				role: decision.role,
+				areas: decision.areas,
+				decision_note: null,
+			};
+		case "set_role":
+			return { status: "approved", role: decision.role, decision_note: null };
+		case "set_areas":
+			return { areas: decision.areas };
+		case "deny":
+		case "revoke":
+			return {
+				status: "denied",
+				role: null,
+				areas: [...DEFAULT_MCP_ACCESS_AREAS],
+				decision_note: decision.note,
+			};
+		default: {
+			const unhandled: never = decision;
+			void unhandled;
+			throw new Error("Unknown nomcp access decision");
+		}
+	}
+}
+
+/**
  * Applies an admin's decision. The update only matches the status the
- * decision was checked against, so two admins deciding at once can't both
- * win: the second gets a conflict and reloads.
+ * decision was checked against, so a status change (approve, deny, revoke)
+ * can't race another one: the second gets a conflict and reloads. Role and
+ * area changes keep the status, so between two admins on stale pages the
+ * last save wins.
  */
 export async function decideMcpAccess(
 	userId: string,
@@ -119,15 +162,10 @@ export async function decideMcpAccess(
 		);
 	}
 
-	const change =
-		decision.action === "approve" || decision.action === "set_role"
-			? { status: "approved", role: decision.role, decision_note: null }
-			: { status: "denied", role: null, decision_note: decision.note };
-
 	const { data: updated, error: updateError } = await supabase
 		.from("mcp_access")
 		.update({
-			...change,
+			...decisionChange(decision),
 			decided_at: new Date().toISOString(),
 			decided_by: adminId,
 		})
@@ -149,14 +187,16 @@ export async function decideMcpAccess(
 export async function readOwnMcpAccess(userId: string): Promise<OwnMcpAccess> {
 	const { data, error } = await getSupabase()
 		.from("mcp_access")
-		.select("status, role")
+		.select("status, role, areas")
 		.eq("user_id", userId)
 		.maybeSingle();
 	if (error) throw new DatabaseError();
-	if (!data) return { status: "none", role: null };
-	const row = data as Pick<McpAccessRow, "status" | "role">;
+	if (!data) return { status: "none", role: null, areas: [] };
+	const row = data as Pick<McpAccessRow, "status" | "role" | "areas">;
+	const approved = row.status === "approved";
 	return {
 		status: row.status,
-		role: row.status === "approved" ? row.role : null,
+		role: approved ? row.role : null,
+		areas: approved ? normalizeMcpAccessAreas(row.areas) : [],
 	};
 }

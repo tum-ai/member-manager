@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { mcpAccessEntry } from "@/test/mcpAccessFixtures";
 import {
+	describeAreas,
 	describeDecision,
 	describeLastUse,
 	describeSavedDecision,
 	formatMcpAccessTime,
 	groupMcpAccess,
+	sameAreas,
+	toggleArea,
 } from "./adminMcpAccessUtils";
 
 describe("groupMcpAccess", () => {
@@ -30,6 +33,30 @@ describe("groupMcpAccess", () => {
 		expect(groups.pending.map((entry) => entry.user_id)).toEqual(["p1", "p2"]);
 		expect(groups.approved.map((entry) => entry.user_id)).toEqual(["a1", "a2"]);
 		expect(groups.denied.map((entry) => entry.user_id)).toEqual(["d2", "d1"]);
+	});
+});
+
+describe("areas", () => {
+	it("describes areas in the canonical order", () => {
+		expect(describeAreas(["main"])).toBe("Main (Home of TUM.ai)");
+		expect(describeAreas(["dev", "main"])).toBe(
+			"Main (Home of TUM.ai) and Dev",
+		);
+		expect(describeAreas([])).toBe("");
+	});
+
+	it("toggles an area but never takes the last one away", () => {
+		expect(toggleArea(["main"], "dev", true)).toEqual(["main", "dev"]);
+		expect(toggleArea(["dev"], "main", true)).toEqual(["main", "dev"]);
+		expect(toggleArea(["main", "dev"], "main", false)).toEqual(["dev"]);
+		expect(toggleArea(["main"], "main", false)).toEqual(["main"]);
+		expect(toggleArea(["main"], "main", true)).toEqual(["main"]);
+	});
+
+	it("compares areas regardless of order", () => {
+		expect(sameAreas(["main", "dev"], ["dev", "main"])).toBe(true);
+		expect(sameAreas(["main"], ["main", "dev"])).toBe(false);
+		expect(sameAreas(["dev"], ["main"])).toBe(false);
 	});
 });
 
@@ -90,13 +117,33 @@ describe("formatting", () => {
 		const entry = mcpAccessEntry();
 		expect(
 			describeSavedDecision(entry, { action: "approve", role: "editor" }),
-		).toBe("Ada Lovelace can now use the Notion MCP as editor.");
+		).toBe(
+			"Ada Lovelace can now use the Notion MCP as editor for Main (Home of TUM.ai).",
+		);
+		expect(
+			describeSavedDecision(entry, {
+				action: "approve",
+				role: "reader",
+				areas: ["dev", "main"],
+			}),
+		).toBe(
+			"Ada Lovelace can now use the Notion MCP as reader for Main (Home of TUM.ai) and Dev.",
+		);
 		expect(
 			describeSavedDecision(entry, { action: "set_role", role: "reader" }),
 		).toBe("Ada Lovelace is now a reader.");
 		expect(
 			describeSavedDecision(entry, { action: "set_role", role: "editor" }),
 		).toBe("Ada Lovelace is now an editor.");
+		expect(
+			describeSavedDecision(entry, { action: "set_areas", areas: ["dev"] }),
+		).toBe("Ada Lovelace now has access to Dev.");
+		expect(
+			describeSavedDecision(entry, {
+				action: "set_areas",
+				areas: ["dev", "main"],
+			}),
+		).toBe("Ada Lovelace now has access to Main (Home of TUM.ai) and Dev.");
 		expect(describeSavedDecision(entry, { action: "deny" })).toBe(
 			"Ada Lovelace's request was declined.",
 		);

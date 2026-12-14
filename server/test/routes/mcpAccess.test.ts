@@ -17,6 +17,7 @@ function storeAccess(overrides: Record<string, unknown> = {}): void {
 		user_id: testUserIds.user,
 		status: "pending",
 		role: null,
+		areas: ["main"],
 		requested_at: "2026-11-02T10:00:00Z",
 		decided_at: null,
 		decided_by: null,
@@ -66,6 +67,7 @@ describe("nomcp access routes", () => {
 			storeAccess({
 				status: "approved",
 				role: "reader",
+				areas: ["dev", "main"],
 				decided_at: "2026-11-02T11:00:00Z",
 				decided_by: testUserIds.admin,
 			});
@@ -81,6 +83,7 @@ describe("nomcp access routes", () => {
 					member_status: "active",
 					status: "approved",
 					role: "reader",
+					areas: ["main", "dev"],
 					requested_at: "2026-11-02T10:00:00Z",
 					decided_at: "2026-11-02T11:00:00Z",
 					decided_by: testUserIds.admin,
@@ -127,19 +130,88 @@ describe("nomcp access routes", () => {
 			const entry = JSON.parse(response.payload);
 			assert.strictEqual(entry.status, "approved");
 			assert.strictEqual(entry.role, "editor");
+			assert.deepStrictEqual(entry.areas, ["main"]);
 			assert.strictEqual(entry.decided_by, testUserIds.admin);
 			assert.strictEqual(entry.decided_by_name, "Admin User");
 			assert.ok(entry.decided_at);
 			assert.strictEqual(storedRow()?.status, "approved");
+			assert.deepStrictEqual(storedRow()?.areas, ["main"]);
+		});
+
+		test("approves for Main only unless other areas are picked", async () => {
+			storeAccess({ areas: ["main", "dev"] });
+
+			const response = await decide({ action: "approve", role: "reader" });
+
+			assert.strictEqual(response.statusCode, 200);
+			assert.deepStrictEqual(JSON.parse(response.payload).areas, ["main"]);
+			assert.deepStrictEqual(storedRow()?.areas, ["main"]);
+		});
+
+		test("approves for the picked areas, in canonical order", async () => {
+			storeAccess();
+
+			const response = await decide({
+				action: "approve",
+				role: "editor",
+				areas: ["dev", "main"],
+			});
+
+			assert.strictEqual(response.statusCode, 200);
+			assert.deepStrictEqual(JSON.parse(response.payload).areas, [
+				"main",
+				"dev",
+			]);
+			assert.deepStrictEqual(storedRow()?.areas, ["main", "dev"]);
 		});
 
 		test("changes an approved member's role", async () => {
-			storeAccess({ status: "approved", role: "editor" });
+			storeAccess({ status: "approved", role: "editor", areas: ["dev"] });
 
 			const response = await decide({ action: "set_role", role: "reader" });
 
 			assert.strictEqual(response.statusCode, 200);
 			assert.strictEqual(storedRow()?.role, "reader");
+			assert.deepStrictEqual(storedRow()?.areas, ["dev"]);
+		});
+
+		test("changes an approved member's areas and nothing else", async () => {
+			storeAccess({
+				status: "approved",
+				role: "reader",
+				areas: ["main"],
+				decision_note: "kept",
+			});
+
+			const response = await decide({ action: "set_areas", areas: ["dev"] });
+
+			assert.strictEqual(response.statusCode, 200);
+			const entry = JSON.parse(response.payload);
+			assert.deepStrictEqual(entry.areas, ["dev"]);
+			assert.strictEqual(entry.decided_by, testUserIds.admin);
+			assert.ok(entry.decided_at);
+			assert.deepStrictEqual(
+				{
+					status: storedRow()?.status,
+					role: storedRow()?.role,
+					areas: storedRow()?.areas,
+					note: storedRow()?.decision_note,
+				},
+				{ status: "approved", role: "reader", areas: ["dev"], note: "kept" },
+			);
+		});
+
+		test("resets the areas to Main when access is revoked", async () => {
+			storeAccess({
+				status: "approved",
+				role: "editor",
+				areas: ["main", "dev"],
+			});
+
+			assert.strictEqual((await decide({ action: "revoke" })).statusCode, 200);
+
+			assert.strictEqual(storedRow()?.status, "denied");
+			assert.deepStrictEqual(storedRow()?.areas, ["main"]);
 		});
 
 		test("denies a pending request with a note", async () => {
@@ -179,6 +251,8 @@ describe("nomcp access routes", () => {
 				["approved", { action: "deny" }],
 				["pending", { action: "revoke" }],
 				["pending", { action: "set_role", role: "reader" }],
+				["pending", { action: "set_areas", areas: ["dev"] }],
+				["denied", { action: "set_areas", areas: ["main", "dev"] }],
 				["denied", { action: "deny" }],
 			] as const) {
 				resetDatabase();
@@ -193,6 +267,7 @@ describe("nomcp access routes", () => {
 					`${status} ${body.action}`,
 				);
 				assert.strictEqual(storedRow()?.status, status);
+				assert.deepStrictEqual(storedRow()?.areas, ["main"]);
 			}
 		});
 
@@ -204,10 +279,27 @@ describe("nomcp access routes", () => {
 				{ action: "approve", role: "admin" },
 				{ action: "delete" },
 				{ action: "deny", note: "x".repeat(501) },
+				{ action: "approve", role: "editor", areas: [] },
+				{ action: "approve", role: "editor", areas: ["finance"] },
 			]) {
 				assert.strictEqual((await decide(body)).statusCode, 400);
 			}
 			assert.strictEqual(storedRow()?.status, "pending");
+		});
+
+		test("rejects invalid areas for an approved member", async () => {
+			storeAccess({ status: "approved", role: "editor", areas: ["main"] });
+
+			for (const body of [
+				{ action: "set_areas" },
+				{ action: "set_areas", areas: [] },
+				{ action: "set_areas", areas: ["main", "secret"] },
+				{ action: "set_areas", areas: "dev" },
+			]) {
+				const response = await decide(body);
+				assert.strictEqual(response.statusCode, 400, JSON.stringify(body));
+			}
+			assert.deepStrictEqual(storedRow()?.areas, ["main"]);
 		});
 
 		test("404s for a member without a request", async () => {
@@ -243,24 +335,42 @@ describe("nomcp access routes", () => {
 			assert.deepStrictEqual(JSON.parse(response.payload), {
 				status: "none",
 				role: null,
+				areas: [],
 			});
 		});
 
-		test("returns the member's own status and role, nothing else", async () => {
+		test("returns the member's own status, role and areas, nothing else", async () => {
 			storeAccess({
 				status: "approved",
 				role: "editor",
+				areas: ["dev", "main"],
 				decision_note: "admin only",
 			});
-			storeAccess({ user_id: testUserIds.admin, status: "denied" });
+			storeAccess({
+				user_id: testUserIds.admin,
+				status: "denied",
+				areas: ["main", "dev"],
+			});
 
 			assert.deepStrictEqual(JSON.parse((await me(testTokens.user)).payload), {
 				status: "approved",
 				role: "editor",
+				areas: ["main", "dev"],
 			});
 			assert.deepStrictEqual(JSON.parse((await me(testTokens.admin)).payload), {
 				status: "denied",
 				role: null,
+				areas: [],
+			});
+		});
+
+		test("shows no areas while a request is pending", async () => {
+			storeAccess({ areas: ["main"] });
+
+			assert.deepStrictEqual(JSON.parse((await me(testTokens.user)).payload), {
+				status: "pending",
+				role: null,
+				areas: [],
 			});
 		});
 

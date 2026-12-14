@@ -187,7 +187,8 @@ describe("OAuth app tokens against the local database", {
 	const principal = "select public.mcp_principal()";
 
 	// Contract v2 (20261102180000_nomcp_access_approval.sql) adds the access
-	// fields; the seeded admin is approved as an editor.
+	// fields, v3 (20261214120000_nomcp_access_areas.sql) the areas; the seeded
+	// admin is approved as an editor for Main and Dev.
 	test("mcp_principal returns the member an OAuth app token belongs to", () => {
 		const [expected] = runInRollback([
 			`select jsonb_build_object(
@@ -197,7 +198,8 @@ describe("OAuth app tokens against the local database", {
 				'member_status', m.member_status,
 				'slack_team_ok', false,
 				'access_status', 'approved',
-				'access_role', 'editor'
+				'access_role', 'editor',
+				'access_areas', jsonb_build_array('main', 'dev')
 			) from public.members m join auth.users u on u.id = m.user_id
 			where m.user_id = '${SEED_ADMIN_ID}'`,
 		]);
@@ -207,6 +209,7 @@ describe("OAuth app tokens against the local database", {
 		]);
 		assert.deepStrictEqual(JSON.parse(actual), JSON.parse(expected));
 		assert.deepStrictEqual(Object.keys(JSON.parse(actual)).sort(), [
+			"access_areas",
 			"access_role",
 			"access_status",
 			"display_name",

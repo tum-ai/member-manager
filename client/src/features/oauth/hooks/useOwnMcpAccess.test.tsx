@@ -19,7 +19,11 @@ describe("useOwnMcpAccess", () => {
 	it("loads the member's own nomcp access", async () => {
 		server.use(
 			http.get("/api/mcp-access/me", () =>
-				HttpResponse.json({ status: "approved", role: "reader" }),
+				HttpResponse.json({
+					status: "approved",
+					role: "reader",
+					areas: ["main", "dev"],
+				}),
 			),
 		);
 		const { result } = renderHookWithClient(() => useOwnMcpAccess());
@@ -29,6 +33,7 @@ describe("useOwnMcpAccess", () => {
 			expect(result.current.access).toEqual({
 				status: "approved",
 				role: "reader",
+				areas: ["main", "dev"],
 			}),
 		);
 		expect(result.current.hasError).toBe(false);

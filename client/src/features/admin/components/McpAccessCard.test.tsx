@@ -1,5 +1,5 @@
 import type { McpAccessEntry } from "@member-manager/shared";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { mcpAccessEntry } from "@/test/mcpAccessFixtures";
@@ -9,6 +9,7 @@ function renderCard(entry: McpAccessEntry, isBusy = false) {
 	const handlers = {
 		onApprove: vi.fn(),
 		onSetRole: vi.fn(),
+		onSetAreas: vi.fn(),
 		onDeny: vi.fn(),
 		onRevoke: vi.fn(),
 	};
@@ -34,13 +35,53 @@ describe("McpAccessCard", () => {
 		await userEvent.click(
 			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
 		);
-		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor");
+		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor", ["main"]);
 
 		await userEvent.click(screen.getByRole("radio", { name: "Reader" }));
 		await userEvent.click(
 			screen.getByRole("button", { name: "Approve Ada Lovelace as reader" }),
 		);
-		expect(handlers.onApprove).toHaveBeenLastCalledWith("reader");
+		expect(handlers.onApprove).toHaveBeenLastCalledWith("reader", ["main"]);
+	});
+
+	it("approves for Main only by default, or with Dev too", async () => {
+		const handlers = renderCard(mcpAccessEntry({ areas: ["main", "dev"] }));
+		const areas = screen.getByRole("group", {
+			name: "Notion areas for Ada Lovelace",
+		});
+		const main = within(areas).getByRole("checkbox", {
+			name: "Main (Home of TUM.ai)",
+		});
+		const dev = within(areas).getByRole("checkbox", { name: "Dev" });
+
+		expect(main).toBeChecked();
+		expect(dev).not.toBeChecked();
+
+		await userEvent.click(dev);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
+		);
+		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor", [
+			"main",
+			"dev",
+		]);
+
+		await userEvent.click(main);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
+		);
+		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor", ["dev"]);
+	});
+
+	it("never leaves the areas empty", async () => {
+		renderCard(mcpAccessEntry());
+
+		const main = screen.getByRole("checkbox", {
+			name: "Main (Home of TUM.ai)",
+		});
+		expect(main).toBeChecked();
+		expect(main).toBeDisabled();
+		expect(screen.getByRole("checkbox", { name: "Dev" })).toBeEnabled();
 	});
 
 	it("keeps the picked role when it's clicked again", async () => {
@@ -51,7 +92,7 @@ describe("McpAccessCard", () => {
 			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
 		);
 
-		expect(handlers.onApprove).toHaveBeenCalledWith("editor");
+		expect(handlers.onApprove).toHaveBeenCalledWith("editor", ["main"]);
 	});
 
 	it("asks to deny a pending request", async () => {
@@ -95,9 +136,85 @@ describe("McpAccessCard", () => {
 		expect(handlers.onRevoke).toHaveBeenCalled();
 	});
 
+	it("shows an approved member's areas and saves changed ones", async () => {
+		const handlers = renderCard(
+			mcpAccessEntry({ status: "approved", role: "reader", areas: ["main"] }),
+		);
+
+		expect(
+			within(screen.getByRole("list", { name: "Notion areas" }))
+				.getAllByRole("listitem")
+				.map((item) => item.textContent),
+		).toEqual(["Main (Home of TUM.ai)"]);
+		expect(screen.queryByRole("checkbox")).toBeNull();
+
+		await userEvent.click(
+			screen.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		);
+		const save = screen.getByRole("button", {
+			name: "Save Notion areas for Ada Lovelace",
+		});
+		expect(save).toBeDisabled();
+
+		await userEvent.click(screen.getByRole("checkbox", { name: "Dev" }));
+		await userEvent.click(
+			screen.getByRole("checkbox", { name: "Main (Home of TUM.ai)" }),
+		);
+		expect(handlers.onSetAreas).not.toHaveBeenCalled();
+		await userEvent.click(save);
+
+		expect(handlers.onSetAreas).toHaveBeenCalledWith(["dev"]);
+		expect(handlers.onSetRole).not.toHaveBeenCalled();
+	});
+
+	it("cancels an area change without saving", async () => {
+		const handlers = renderCard(
+			mcpAccessEntry({ status: "approved", role: "editor", areas: ["main"] }),
+		);
+
+		await userEvent.click(
+			screen.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		);
+		await userEvent.click(screen.getByRole("checkbox", { name: "Dev" }));
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+		expect(handlers.onSetAreas).not.toHaveBeenCalled();
+		expect(screen.queryByRole("checkbox")).toBeNull();
+		expect(
+			screen.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		).toBeVisible();
+	});
+
+	it("locks the role while an area change is open", async () => {
+		const handlers = renderCard(
+			mcpAccessEntry({ status: "approved", role: "editor", areas: ["main"] }),
+		);
+
+		await userEvent.click(
+			screen.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		);
+		expect(screen.getByRole("radio", { name: "Reader" })).toBeDisabled();
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.getByRole("radio", { name: "Reader" })).toBeEnabled();
+		expect(handlers.onSetRole).not.toHaveBeenCalled();
+	});
+
 	it("approves a declined member again, and shows the note", async () => {
 		const handlers = renderCard(
-			mcpAccessEntry({ status: "denied", decision_note: "Left the team" }),
+			// Revoked after having both areas: approving again starts from Main.
+			mcpAccessEntry({
+				status: "denied",
+				areas: ["main", "dev"],
+				decision_note: "Left the team",
+			}),
 		);
 
 		expect(screen.getByText("Note: Left the team")).toBeVisible();
@@ -105,7 +222,7 @@ describe("McpAccessCard", () => {
 		await userEvent.click(
 			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
 		);
-		expect(handlers.onApprove).toHaveBeenCalledWith("editor");
+		expect(handlers.onApprove).toHaveBeenCalledWith("editor", ["main"]);
 		expect(screen.getByText(/approve again as/i)).toBeVisible();
 	});
 
@@ -124,6 +241,9 @@ describe("McpAccessCard", () => {
 		}
 		for (const radio of screen.getAllByRole("radio")) {
 			expect(radio).toBeDisabled();
+		}
+		for (const checkbox of screen.getAllByRole("checkbox")) {
+			expect(checkbox).toBeDisabled();
 		}
 	});
 });

@@ -282,31 +282,40 @@ pre-registered client ID, though.
 ### Access approval
 
 Members don't get nomcp access automatically: an admin approves each one, as a `reader` (search
-and read) or an `editor` (also create, edit and comment).
+and read) or an `editor` (also create, edit and comment), for one or both Notion areas: `main`
+(Home of TUM.ai) and `dev` (the Dev teamspace page). nomcp keeps each member to their areas.
 
 - **Where:** Administration → Notion MCP Access (`/admin/mcp-access`). Pending requests come
-  first (approve as reader or editor, or deny), then approved members (change the role, or
-  revoke), then declined ones (approve again). Denying and revoking ask for confirmation and take
-  an optional note that only admins see. Each entry shows when the member last used nomcp and with
-  which app.
+  first (approve as reader or editor, for Main, Dev or both, or deny), then approved members
+  (change the role or the areas, or revoke), then declined ones (approve again). An approval
+  covers Main only unless the admin also ticks Dev. Denying and revoking ask for confirmation and
+  take an optional note that only admins see. Each entry shows when the member last used nomcp
+  and with which app.
 - **How a request appears:** the first time an active member of the TUM.ai Slack workspace
   connects an AI app, nomcp calls `mcp_principal()`, which files a `pending` row in
   `public.mcp_access`. Inactive members, alumni and other workspaces get no row; nomcp refuses
   them anyway.
 - **What members see:** `/connected-apps` shows "Notion MCP access: waiting for approval",
-  "approved as editor" (or reader), "declined", or "not requested yet".
+  "approved as editor" (or reader) with their Notion areas, "declined", or "not requested yet".
 - **When a decision takes effect:** nomcp caches `mcp_principal()` per token for about a minute,
-  so approvals, role changes and revocations apply within a minute.
+  so approvals, role and area changes, and revocations apply within a minute.
 - **Admins:** everyone who was an admin when migration `20261102180000_nomcp_access_approval.sql`
   ran was approved as an editor. New admins file a request like anyone else and can approve
   themselves.
+- **Areas of earlier approvals:** migration `20261214120000_nomcp_access_areas.sql` gave everyone
+  approved at that point Main and Dev, so nobody lost access. Pending members, and members whose
+  request is denied or whose access is revoked, hold Main only, which is also what the next
+  approval starts from.
 
 **Release order.** `mcp_principal()` contract v2 adds `access_status` (`pending`, `approved` or
 `denied`) and `access_role` (`reader` or `editor` while approved, otherwise `null`). The migration
 must be live in production before the nomcp release that reads these fields; the old function
 doesn't return them. The function is now `VOLATILE` because it writes (the pending row, and
 `last_seen_at` with the last client at most once a minute), so PostgREST runs
-`POST /rest/v1/rpc/mcp_principal` read-write. Change the contract only together with nomcp.
+`POST /rest/v1/rpc/mcp_principal` read-write. Contract v3 adds `access_areas`: a JSON array of
+`main` and/or `dev` (never empty) while approved, otherwise `null`. Apply
+`20261214120000_nomcp_access_areas.sql` before the nomcp release that reads it. Change the
+contract only together with nomcp.
 
 ## Field encryption and rotation
 

@@ -42,9 +42,10 @@
   `server/test/migrations/mcpOauthMigration.test.ts` fails otherwise (offline for later migrations,
   against the catalog with `RUN_LOCAL_SUPABASE_RLS_TESTS`). It also fails on a public table without
   RLS. App tokens may only read `public.mcp_principal()`; don't grant them anything else.
-- **`mcp_principal()` is nomcp's contract.** Its result (v2: `user_id`, `display_name`, `email`,
-  `member_status`, `slack_team_ok`, `access_status`, `access_role`) and its null cases are what
-  nomcp decides on. A migration that redefines it must keep them, or ship with the matching nomcp
+- **`mcp_principal()` is nomcp's contract.** Its result (v3: `user_id`, `display_name`, `email`,
+  `member_status`, `slack_team_ok`, `access_status`, `access_role`, `access_areas`) and its null
+  cases are what nomcp decides on. `access_areas` is a JSON array of `main` and/or `dev` while
+  approved, otherwise `null`. A migration that redefines it must keep them, or ship with the matching nomcp
   release. It writes (`mcp_access` requests and `last_seen_at`), so it stays `VOLATILE`.
 
 ## RLS and migration tests

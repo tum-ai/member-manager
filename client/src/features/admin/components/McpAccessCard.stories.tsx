@@ -18,6 +18,7 @@ const meta = {
 		isBusy: false,
 		onApprove: fn(),
 		onSetRole: fn(),
+		onSetAreas: fn(),
 		onDeny: fn(),
 		onRevoke: fn(),
 	},
@@ -35,10 +36,14 @@ export const Pending: Story = {
 	play: async ({ args, canvasElement }) => {
 		const canvas = within(canvasElement);
 		await userEvent.click(canvas.getByRole("radio", { name: "Reader" }));
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Dev" }));
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Approve Ada Lovelace as reader" }),
 		);
-		await expect(args.onApprove).toHaveBeenCalledWith("reader");
+		await expect(args.onApprove).toHaveBeenCalledWith("reader", [
+			"main",
+			"dev",
+		]);
 		await userEvent.click(
 			canvas.getByRole("button", {
 				name: "Deny Notion MCP access for Ada Lovelace",
@@ -53,6 +58,7 @@ export const Approved: Story = {
 		entry: mcpAccessEntry({
 			status: "approved",
 			role: "editor",
+			areas: ["main", "dev"],
 			decided_at: "2026-11-02T12:00:00Z",
 			decided_by_name: "Grace Hopper",
 		}),
@@ -61,6 +67,18 @@ export const Approved: Story = {
 		const canvas = within(canvasElement);
 		await userEvent.click(canvas.getByRole("radio", { name: "Reader" }));
 		await expect(args.onSetRole).toHaveBeenCalledWith("reader");
+		await userEvent.click(
+			canvas.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		);
+		await userEvent.click(canvas.getByRole("checkbox", { name: "Dev" }));
+		await userEvent.click(
+			canvas.getByRole("button", {
+				name: "Save Notion areas for Ada Lovelace",
+			}),
+		);
+		await expect(args.onSetAreas).toHaveBeenCalledWith(["main"]);
 		await userEvent.click(
 			canvas.getByRole("button", {
 				name: "Revoke Notion MCP access for Ada Lovelace",
@@ -84,7 +102,7 @@ export const Declined: Story = {
 		await userEvent.click(
 			canvas.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
 		);
-		await expect(args.onApprove).toHaveBeenCalledWith("editor");
+		await expect(args.onApprove).toHaveBeenCalledWith("editor", ["main"]);
 	},
 };
 

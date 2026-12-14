@@ -62,19 +62,50 @@ test.describe("nomcp access approval", () => {
 
 		const pending = page.getByRole("region", { name: "Waiting for approval" });
 		await expect(pending.getByText(MEMBER_NAME, { exact: true })).toBeVisible();
+		const pendingAreas = pending.getByRole("group", {
+			name: `Notion areas for ${MEMBER_NAME}`,
+		});
+		await expect(
+			pendingAreas.getByRole("checkbox", { name: "Main (Home of TUM.ai)" }),
+		).toBeChecked();
+		await expect(
+			pendingAreas.getByRole("checkbox", { name: "Dev" }),
+		).not.toBeChecked();
 		await pending.getByRole("radio", { name: "Reader" }).click();
 		await pending
 			.getByRole("button", { name: `Approve ${MEMBER_NAME} as reader` })
 			.click();
 		await expectToast(
 			page,
-			`${MEMBER_NAME} can now use the Notion MCP as reader.`,
+			`${MEMBER_NAME} can now use the Notion MCP as reader for Main (Home of TUM.ai).`,
 		);
 
 		const approved = page.getByRole("region", { name: "Approved" });
 		await expect(
 			approved.getByText(MEMBER_NAME, { exact: true }),
 		).toBeVisible();
+
+		// Main only by default; the admin adds Dev afterwards.
+		await approved
+			.getByRole("button", { name: `Change Notion areas for ${MEMBER_NAME}` })
+			.click();
+		await approved
+			.getByRole("group", { name: `Notion areas for ${MEMBER_NAME}` })
+			.getByRole("checkbox", { name: "Dev" })
+			.click();
+		await approved
+			.getByRole("button", { name: `Save Notion areas for ${MEMBER_NAME}` })
+			.click();
+		await expectToast(
+			page,
+			`${MEMBER_NAME} now has access to Main (Home of TUM.ai) and Dev.`,
+		);
+		await expect(
+			approved.getByRole("button", {
+				name: `Change Notion areas for ${MEMBER_NAME}`,
+			}),
+		).toBeVisible();
+
 		await approved
 			.getByRole("button", {
 				name: `Revoke Notion MCP access for ${MEMBER_NAME}`,
@@ -96,12 +127,18 @@ test.describe("nomcp access approval", () => {
 		page,
 		request,
 	}) => {
-		await setAccess(request, { status: "approved", role: "editor" });
+		await setAccess(request, {
+			status: "approved",
+			role: "editor",
+			areas: ["main", "dev"],
+		});
 		await loginAsLocalMember(page);
 		await page.goto("/connected-apps");
 
-		await expect(page.getByTestId("notion-mcp-access-status")).toContainText(
-			"Notion MCP access: approved as editor",
-		);
+		const status = page.getByTestId("notion-mcp-access-status");
+		await expect(status).toContainText("Notion MCP access: approved as editor");
+		await expect(
+			status.getByRole("list", { name: "Notion areas" }).getByRole("listitem"),
+		).toHaveText(["Main (Home of TUM.ai)", "Dev"]);
 	});
 });

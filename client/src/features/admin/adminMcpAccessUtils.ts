@@ -1,7 +1,11 @@
-import type {
-	McpAccessDecisionInput,
-	McpAccessEntry,
-	McpAccessRole,
+import {
+	DEFAULT_MCP_ACCESS_AREAS,
+	MCP_ACCESS_AREA_LABELS,
+	type McpAccessArea,
+	type McpAccessDecisionInput,
+	type McpAccessEntry,
+	type McpAccessRole,
+	normalizeMcpAccessAreas,
 } from "@member-manager/shared";
 
 export const MCP_ACCESS_ROLE_LABELS: Record<McpAccessRole, string> = {
@@ -17,6 +21,46 @@ export const MCP_ACCESS_ROLE_HINTS: Record<McpAccessRole, string> = {
 
 /** Admins approve as editor unless they pick otherwise (nomcp's default). */
 export const DEFAULT_MCP_ACCESS_ROLE: McpAccessRole = "editor";
+
+/** "Main (Home of TUM.ai) and Dev", in the canonical order. */
+export function describeAreas(areas: readonly McpAccessArea[]): string {
+	const labels = normalizeMcpAccessAreas(areas).map(
+		(area) => MCP_ACCESS_AREA_LABELS[area],
+	);
+	const last = labels.pop();
+	if (last === undefined) return "";
+	return labels.length === 0 ? last : `${labels.join(", ")} and ${last}`;
+}
+
+/**
+ * The areas after an area's checkbox changed. The last area can't be taken
+ * away: nomcp access always covers at least one.
+ */
+export function toggleArea(
+	areas: readonly McpAccessArea[],
+	area: McpAccessArea,
+	checked: boolean,
+): McpAccessArea[] {
+	const next = checked
+		? [...areas, area]
+		: areas.filter((current) => current !== area);
+	return next.length === 0
+		? normalizeMcpAccessAreas(areas)
+		: normalizeMcpAccessAreas(next);
+}
+
+/** Whether two area lists grant the same areas. */
+export function sameAreas(
+	a: readonly McpAccessArea[],
+	b: readonly McpAccessArea[],
+): boolean {
+	const left = normalizeMcpAccessAreas(a);
+	const right = normalizeMcpAccessAreas(b);
+	return (
+		left.length === right.length &&
+		left.every((area, index) => area === right[index])
+	);
+}
 
 export interface McpAccessGroups {
 	/** Oldest request first, so nobody waits forever. */
@@ -87,9 +131,11 @@ export function describeSavedDecision(
 ): string {
 	switch (decision.action) {
 		case "approve":
-			return `${entry.name} can now use the Notion MCP as ${decision.role}.`;
+			return `${entry.name} can now use the Notion MCP as ${decision.role} for ${describeAreas(decision.areas ?? DEFAULT_MCP_ACCESS_AREAS)}.`;
 		case "set_role":
 			return `${entry.name} is now ${decision.role === "editor" ? "an editor" : "a reader"}.`;
+		case "set_areas":
+			return `${entry.name} now has access to ${describeAreas(decision.areas)}.`;
 		case "deny":
 			return `${entry.name}'s request was declined.`;
 		case "revoke":

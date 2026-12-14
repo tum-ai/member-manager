@@ -1,5 +1,10 @@
-import type { OwnMcpAccess } from "@member-manager/shared";
+import {
+	MCP_ACCESS_AREA_LABELS,
+	MCP_ACCESS_AREAS,
+	type OwnMcpAccess,
+} from "@member-manager/shared";
 import { Bot } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { InfoBox } from "@/components/ui/info-box";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -20,8 +25,8 @@ const STATUS_TEXT: Record<
 		summary: `approved as ${role ?? "editor"}`,
 		detail:
 			role === "reader"
-				? "Your AI apps can search and read TUM.ai's Notion workspace."
-				: "Your AI apps can read and edit TUM.ai's Notion workspace as you.",
+				? "Your AI apps can search and read the Notion areas below."
+				: "Your AI apps can read and edit the Notion areas below as you.",
 	}),
 	denied: () => ({
 		summary: "declined",
@@ -29,7 +34,10 @@ const STATUS_TEXT: Record<
 	}),
 };
 
-/** "Notion MCP access: …" on /connected-apps. */
+/**
+ * "Notion MCP access: …" on /connected-apps, with the Notion areas the
+ * member's AI apps reach while approved.
+ */
 export function NotionMcpAccessStatus({
 	access,
 	isLoading,
@@ -53,9 +61,23 @@ export function NotionMcpAccessStatus({
 			data-testid="notion-mcp-access-status"
 		>
 			<Bot className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden />
-			<div>
+			<div className="space-y-1.5">
 				<p className="font-medium">Notion MCP access: {summary}</p>
 				<p className="text-muted-foreground">{detail}</p>
+				{access.status === "approved" && access.areas.length > 0 ? (
+					<div className="flex flex-wrap items-center gap-1.5">
+						<span className="text-muted-foreground">Notion areas:</span>
+						<ul className="flex flex-wrap gap-1.5" aria-label="Notion areas">
+							{MCP_ACCESS_AREAS.filter((area) =>
+								access.areas.includes(area),
+							).map((area) => (
+								<li key={area}>
+									<Badge variant="accent">{MCP_ACCESS_AREA_LABELS[area]}</Badge>
+								</li>
+							))}
+						</ul>
+					</div>
+				) : null}
 			</div>
 		</InfoBox>
 	);
