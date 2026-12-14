@@ -21,8 +21,8 @@ const userParamsSchema = z.object({
 /**
  * nomcp (TUM.ai Notion MCP) access approval (`lib/mcpAccess.ts`).
  *
- * - Admins list every request and approve (as reader or editor), change the
- *   role, deny or revoke.
+ * - Admins list every request and approve (as reader or editor, for some
+ *   Notion areas), change the role or the areas, deny or revoke.
  * - Members read their own status for /connected-apps.
  *
  * nomcp reads the decision through `public.mcp_principal()` on each new
@@ -62,6 +62,7 @@ export async function mcpAccessRoutes(server: FastifyInstance) {
 					action: body.data.action,
 					status: entry.status,
 					role: entry.role,
+					areas: entry.areas,
 				},
 				"Admin decided nomcp access",
 			);

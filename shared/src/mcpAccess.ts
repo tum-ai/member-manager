@@ -16,6 +16,40 @@ export const MCP_ACCESS_ROLES = ["reader", "editor"] as const;
 export const mcpAccessRoleSchema = z.enum(MCP_ACCESS_ROLES);
 export type McpAccessRole = z.infer<typeof mcpAccessRoleSchema>;
 
+/**
+ * The top-level Notion areas nomcp can open to a member
+ * (`public.mcp_access.areas`, migration `20261214120000_nomcp_access_areas.sql`):
+ * `main` is Home of TUM.ai, `dev` the Dev teamspace page. nomcp enforces them.
+ */
+export const MCP_ACCESS_AREAS = ["main", "dev"] as const;
+export const mcpAccessAreaSchema = z.enum(MCP_ACCESS_AREAS);
+export type McpAccessArea = z.infer<typeof mcpAccessAreaSchema>;
+
+export const MCP_ACCESS_AREA_LABELS: Record<McpAccessArea, string> = {
+	main: "Main (Home of TUM.ai)",
+	dev: "Dev",
+};
+
+/** New approvals get Main only unless the admin picks more. */
+export const DEFAULT_MCP_ACCESS_AREAS: readonly McpAccessArea[] = ["main"];
+
+/** Puts areas in `MCP_ACCESS_AREAS` order, without duplicates. */
+export function normalizeMcpAccessAreas(
+	areas: readonly McpAccessArea[],
+): McpAccessArea[] {
+	return MCP_ACCESS_AREAS.filter((area) => areas.includes(area));
+}
+
+/**
+ * At least one known area (the migration's `mcp_access_areas_known` check),
+ * deduplicated and in `MCP_ACCESS_AREAS` order, so the API always stores
+ * them the same way.
+ */
+export const mcpAccessAreasSchema = z
+	.array(mcpAccessAreaSchema)
+	.min(1, "Pick at least one Notion area")
+	.transform(normalizeMcpAccessAreas);
+
 /** Matches the `decision_note` check in the migration. */
 export const MCP_ACCESS_NOTE_MAX_LENGTH = 500;
 
@@ -29,16 +63,23 @@ const decisionNoteSchema = z
 /**
  * Body of `PATCH /api/admin/mcp-access/:userId`.
  *
- * - `approve`: a pending or denied member gets access with this role.
+ * - `approve`: a pending or denied member gets access with this role, to
+ *   these areas (Main only if none are given).
  * - `set_role`: an approved member keeps access with another role.
+ * - `set_areas`: an approved member keeps access to other areas.
  * - `deny`: a pending request is declined, optionally with a note.
  * - `revoke`: an approved member loses access (becomes denied).
  *
  * The note is for admins; members never see it.
  */
 export const mcpAccessDecisionSchema = z.discriminatedUnion("action", [
-	z.object({ action: z.literal("approve"), role: mcpAccessRoleSchema }),
+	z.object({
+		action: z.literal("approve"),
+		role: mcpAccessRoleSchema,
+		areas: mcpAccessAreasSchema.default([...DEFAULT_MCP_ACCESS_AREAS]),
+	}),
 	z.object({ action: z.literal("set_role"), role: mcpAccessRoleSchema }),
+	z.object({ action: z.literal("set_areas"), areas: mcpAccessAreasSchema }),
 	z.object({ action: z.literal("deny"), note: decisionNoteSchema }),
 	z.object({ action: z.literal("revoke"), note: decisionNoteSchema }),
 ]);
@@ -54,6 +95,7 @@ export const MCP_ACCESS_ACTION_FROM: Record<
 > = {
 	approve: ["pending", "denied"],
 	set_role: ["approved"],
+	set_areas: ["approved"],
 	deny: ["pending"],
 	revoke: ["approved"],
 };
@@ -68,6 +110,11 @@ export interface McpAccessEntry {
 	status: McpAccessStatus;
 	/** Set exactly while `status` is `approved`. */
 	role: McpAccessRole | null;
+	/**
+	 * Notion areas, in `MCP_ACCESS_AREAS` order. Kept across decisions, but
+	 * only granted while `status` is `approved`.
+	 */
+	areas: McpAccessArea[];
 	requested_at: string;
 	decided_at: string | null;
 	decided_by: string | null;
@@ -86,4 +133,6 @@ export interface McpAccessEntry {
 export interface OwnMcpAccess {
 	status: McpAccessStatus | "none";
 	role: McpAccessRole | null;
+	/** The Notion areas while approved; empty otherwise. */
+	areas: McpAccessArea[];
 }

@@ -90,8 +90,75 @@ describe("AdminMcpAccessPage", () => {
 
 		await waitFor(() =>
 			expect(patches).toEqual([
-				{ userId: "u-pending", body: { action: "approve", role: "reader" } },
+				{
+					userId: "u-pending",
+					body: { action: "approve", role: "reader", areas: ["main"] },
+				},
 			]),
+		);
+	});
+
+	it("approves a request for Main and Dev", async () => {
+		const patches = serve();
+		renderWithClient(<AdminMcpAccessPage />);
+
+		const pendingSection = await screen.findByRole("region", {
+			name: "Waiting for approval",
+		});
+		await userEvent.click(
+			within(pendingSection).getByRole("checkbox", { name: "Dev" }),
+		);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Approve Pat Pending as editor" }),
+		);
+
+		await waitFor(() =>
+			expect(patches).toEqual([
+				{
+					userId: "u-pending",
+					body: { action: "approve", role: "editor", areas: ["main", "dev"] },
+				},
+			]),
+		);
+	});
+
+	it("shows an approved member's areas and changes them", async () => {
+		const patches = serve();
+		renderWithClient(<AdminMcpAccessPage />);
+
+		const approvedSection = await screen.findByRole("region", {
+			name: "Approved",
+		});
+		expect(
+			within(approvedSection).getByText("Main (Home of TUM.ai)"),
+		).toBeVisible();
+		await userEvent.click(
+			within(approvedSection).getByRole("button", {
+				name: "Change Notion areas for Abe Approved",
+			}),
+		);
+		await userEvent.click(
+			within(approvedSection).getByRole("checkbox", { name: "Dev" }),
+		);
+		await userEvent.click(
+			within(approvedSection).getByRole("button", {
+				name: "Save Notion areas for Abe Approved",
+			}),
+		);
+
+		await waitFor(() =>
+			expect(patches).toEqual([
+				{
+					userId: "u-approved",
+					body: { action: "set_areas", areas: ["main", "dev"] },
+				},
+			]),
+		);
+		await waitFor(() =>
+			expect(showToast).toHaveBeenCalledWith(
+				"Abe Approved now has access to Main (Home of TUM.ai) and Dev.",
+				"success",
+			),
 		);
 	});
 

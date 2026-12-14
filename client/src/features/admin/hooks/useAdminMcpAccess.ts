@@ -1,4 +1,5 @@
 import type {
+	McpAccessArea,
 	McpAccessDecisionInput,
 	McpAccessEntry,
 	McpAccessRole,
@@ -71,10 +72,15 @@ export function useAdminMcpAccess() {
 		busyUserId: mutation.isPending
 			? (mutation.variables?.entry.user_id ?? null)
 			: null,
-		approve: (entry: McpAccessEntry, role: McpAccessRole) =>
-			decide(entry, { action: "approve", role }),
+		approve: (
+			entry: McpAccessEntry,
+			role: McpAccessRole,
+			areas: McpAccessArea[],
+		) => decide(entry, { action: "approve", role, areas }),
 		setRole: (entry: McpAccessEntry, role: McpAccessRole) =>
 			decide(entry, { action: "set_role", role }),
+		setAreas: (entry: McpAccessEntry, areas: McpAccessArea[]) =>
+			decide(entry, { action: "set_areas", areas }),
 		requestDeny: (entry: McpAccessEntry) =>
 			setConfirmation({ entry, action: "deny" }),
 		requestRevoke: (entry: McpAccessEntry) =>

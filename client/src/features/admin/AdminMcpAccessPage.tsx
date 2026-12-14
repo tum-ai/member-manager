@@ -29,11 +29,12 @@ export default function AdminMcpAccessPage(): JSX.Element {
 				<div className="grid items-start gap-4 lg:grid-cols-2">
 					{entries.map((entry) => (
 						<McpAccessCard
-							key={`${entry.user_id}-${entry.status}-${entry.role ?? ""}`}
+							key={`${entry.user_id}-${entry.status}-${entry.role ?? ""}-${entry.areas.join(",")}`}
 							entry={entry}
 							isBusy={access.busyUserId === entry.user_id}
-							onApprove={(role) => access.approve(entry, role)}
+							onApprove={(role, areas) => access.approve(entry, role, areas)}
 							onSetRole={(role) => access.setRole(entry, role)}
+							onSetAreas={(areas) => access.setAreas(entry, areas)}
 							onDeny={() => access.requestDeny(entry)}
 							onRevoke={() => access.requestRevoke(entry)}
 						/>
@@ -46,7 +47,7 @@ export default function AdminMcpAccessPage(): JSX.Element {
 	return (
 		<AdminRequestsLayout
 			title="Notion MCP access"
-			description="Decide who can use the TUM.ai Notion MCP (nomcp) from their AI apps, as a reader or an editor. Members appear here when they first connect an app."
+			description="Decide who can use the TUM.ai Notion MCP (nomcp) from their AI apps, as a reader or an editor, and which Notion areas they reach: Main (Home of TUM.ai), Dev, or both. Members appear here when they first connect an app."
 			isLoading={access.isLoading}
 			error={access.error}
 		>

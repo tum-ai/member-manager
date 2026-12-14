@@ -1,4 +1,9 @@
-import type { McpAccessEntry, McpAccessRole } from "@member-manager/shared";
+import {
+	DEFAULT_MCP_ACCESS_AREAS,
+	type McpAccessArea,
+	type McpAccessEntry,
+	type McpAccessRole,
+} from "@member-manager/shared";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,15 +15,21 @@ import {
 	describeLastUse,
 	MCP_ACCESS_ROLE_HINTS,
 	MCP_ACCESS_ROLE_LABELS,
+	sameAreas,
 } from "@/features/admin/adminMcpAccessUtils";
 import { getMemberStatusLabel } from "@/lib/memberMetadata";
+import {
+	McpAccessAreaBadges,
+	McpAccessAreaPicker,
+} from "./McpAccessAreaPicker";
 
 export interface McpAccessCardProps {
 	entry: McpAccessEntry;
 	/** A decision on this member is being saved. */
 	isBusy: boolean;
-	onApprove: (role: McpAccessRole) => void;
+	onApprove: (role: McpAccessRole, areas: McpAccessArea[]) => void;
 	onSetRole: (role: McpAccessRole) => void;
+	onSetAreas: (areas: McpAccessArea[]) => void;
 	onDeny: () => void;
 	onRevoke: () => void;
 }
@@ -61,22 +72,87 @@ function RolePicker({
 }
 
 /**
+ * Changes an approved member's areas: opens the picker on request and saves
+ * the picked areas in one decision, so a half-done edit never reaches nomcp.
+ */
+function AreaEditor({
+	entry,
+	isBusy,
+	onSave,
+}: {
+	entry: McpAccessEntry;
+	isBusy: boolean;
+	onSave: (areas: McpAccessArea[]) => void;
+}): JSX.Element {
+	const [areas, setAreas] = useState<McpAccessArea[] | null>(null);
+
+	if (areas === null) {
+		return (
+			<Button
+				type="button"
+				variant="outline"
+				size="sm"
+				onClick={() => setAreas(entry.areas)}
+				disabled={isBusy}
+				aria-label={`Change Notion areas for ${entry.name}`}
+			>
+				Change areas
+			</Button>
+		);
+	}
+
+	return (
+		<div className="flex w-full flex-wrap items-center gap-2">
+			<McpAccessAreaPicker
+				name={entry.name}
+				value={areas}
+				disabled={isBusy}
+				onChange={setAreas}
+			/>
+			<Button
+				type="button"
+				size="sm"
+				onClick={() => onSave(areas)}
+				disabled={isBusy || sameAreas(areas, entry.areas)}
+				aria-label={`Save Notion areas for ${entry.name}`}
+			>
+				Save areas
+			</Button>
+			<Button
+				type="button"
+				variant="ghost"
+				size="sm"
+				onClick={() => setAreas(null)}
+				disabled={isBusy}
+			>
+				Cancel
+			</Button>
+		</div>
+	);
+}
+
+/**
  * One member's nomcp access: who they are, the last decision, when they last
  * used it, and the actions their status allows. A pending or denied member is
- * approved with the picked role; an approved member's role changes as soon
- * as another one is picked.
+ * approved with the picked role and Notion areas (Main by default); an
+ * approved member's role changes as soon as another one is picked, and their
+ * areas once the admin saves them.
  */
 export function McpAccessCard({
 	entry,
 	isBusy,
 	onApprove,
 	onSetRole,
+	onSetAreas,
 	onDeny,
 	onRevoke,
 }: McpAccessCardProps): JSX.Element {
 	const [role, setRole] = useState<McpAccessRole>(
 		entry.role ?? DEFAULT_MCP_ACCESS_ROLE,
 	);
+	const [areas, setAreas] = useState<McpAccessArea[]>([
+		...DEFAULT_MCP_ACCESS_AREAS,
+	]);
 	const isActive = entry.member_status === "active";
 
 	return (
@@ -99,6 +175,9 @@ export function McpAccessCard({
 
 			<div className="space-y-0.5 text-sm">
 				<p>{describeDecision(entry)}</p>
+				{entry.status === "approved" ? (
+					<McpAccessAreaBadges areas={entry.areas} />
+				) : null}
 				{entry.decision_note ? (
 					<p className="text-muted-foreground">Note: {entry.decision_note}</p>
 				) : null}
@@ -131,9 +210,18 @@ export function McpAccessCard({
 						>
 							Revoke
 						</Button>
+						<AreaEditor entry={entry} isBusy={isBusy} onSave={onSetAreas} />
 					</>
 				) : (
 					<>
+						<div className="w-full">
+							<McpAccessAreaPicker
+								name={entry.name}
+								value={areas}
+								disabled={isBusy}
+								onChange={setAreas}
+							/>
+						</div>
 						<RolePicker
 							name={entry.name}
 							value={role}
@@ -143,7 +231,7 @@ export function McpAccessCard({
 						<Button
 							type="button"
 							size="sm"
-							onClick={() => onApprove(role)}
+							onClick={() => onApprove(role, areas)}
 							disabled={isBusy}
 							aria-label={`Approve ${entry.name} as ${role}`}
 						>

@@ -70,14 +70,23 @@ describe("useAdminMcpAccess", () => {
 		const { result } = renderHookWithClient(() => useAdminMcpAccess());
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-		act(() => result.current.approve(pending, "reader"));
+		act(() => result.current.approve(pending, "reader", ["main"]));
 		await waitFor(() => expect(patches).toHaveLength(1));
 		act(() => result.current.setRole(approved, "reader"));
 		await waitFor(() => expect(patches).toHaveLength(2));
+		act(() => result.current.setAreas(approved, ["main", "dev"]));
+		await waitFor(() => expect(patches).toHaveLength(3));
 
 		expect(patches).toEqual([
-			{ userId: "u-pending", body: { action: "approve", role: "reader" } },
+			{
+				userId: "u-pending",
+				body: { action: "approve", role: "reader", areas: ["main"] },
+			},
 			{ userId: "u-approved", body: { action: "set_role", role: "reader" } },
+			{
+				userId: "u-approved",
+				body: { action: "set_areas", areas: ["main", "dev"] },
+			},
 		]);
 		await waitFor(() =>
 			expect(showToast).toHaveBeenCalledWith(
@@ -149,7 +158,7 @@ describe("useAdminMcpAccess", () => {
 		const { result } = renderHookWithClient(() => useAdminMcpAccess());
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-		act(() => result.current.approve(pending, "editor"));
+		act(() => result.current.approve(pending, "editor", ["main"]));
 
 		await waitFor(() =>
 			expect(showToast).toHaveBeenCalledWith(
@@ -168,7 +177,7 @@ describe("useAdminMcpAccess", () => {
 		const { result } = renderHookWithClient(() => useAdminMcpAccess());
 		await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-		act(() => result.current.approve(pending, "editor"));
+		act(() => result.current.approve(pending, "editor", ["main"]));
 
 		await waitFor(() => expect(result.current.busyUserId).toBe("u-pending"));
 	});
