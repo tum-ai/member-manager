@@ -1561,7 +1561,7 @@ on conflict (id) do nothing;
 -- before the admins are seeded, so repeat it here. Every other member files a
 -- pending request the first time they connect an AI app.
 insert into public.mcp_access (user_id, status, role, areas, requested_at, decided_at, decision_note)
-select distinct r.user_id, 'approved', 'editor', '{main,dev}', now(), now(),
+select distinct r.user_id, 'approved', 'editor', '{main,dev}'::text[], now(), now(),
     'Approved automatically: admin when nomcp access approval was introduced'
 from public.user_roles r
 join public.members m on m.user_id = r.user_id
