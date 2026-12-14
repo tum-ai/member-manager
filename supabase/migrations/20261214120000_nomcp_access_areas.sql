@@ -18,10 +18,11 @@
 alter table "public"."mcp_access"
     add column if not exists "areas" text[] not null default '{main}'
         constraint "mcp_access_areas_known"
-        check (cardinality("areas") >= 1 and "areas" <@ array['main', 'dev']::text[]);
+        -- Exactly the canonical sets: no duplicates, no other order, one dimension.
+        check ("areas" in ('{main}'::text[], '{dev}'::text[], '{main,dev}'::text[]));
 
 comment on column "public"."mcp_access"."areas" is
-    'Notion areas nomcp opens to the member while approved: main (Home of TUM.ai) and/or dev (Dev teamspace). At least one.';
+    'Notion areas nomcp opens to the member while approved: {main}, {dev} or {main,dev} (Home of TUM.ai, the Dev teamspace). Reset to {main} on deny and revoke.';
 
 -- Everyone approved so far could use the whole integration, Dev included.
 update "public"."mcp_access" set "areas" = '{main,dev}' where "status" = 'approved';

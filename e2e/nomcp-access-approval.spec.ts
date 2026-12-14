@@ -77,7 +77,7 @@ test.describe("nomcp access approval", () => {
 			.click();
 		await expectToast(
 			page,
-			`${MEMBER_NAME} can now use the Notion MCP as reader.`,
+			`${MEMBER_NAME} can now use the Notion MCP as reader for Main (Home of TUM.ai).`,
 		);
 
 		const approved = page.getByRole("region", { name: "Approved" });

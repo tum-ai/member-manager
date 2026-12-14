@@ -95,7 +95,7 @@ describe("useAdminMcpAccess", () => {
 			),
 		);
 		expect(showToast).toHaveBeenCalledWith(
-			"Pat Pending can now use the Notion MCP as reader.",
+			"Pat Pending can now use the Notion MCP as reader for Main (Home of TUM.ai).",
 			"success",
 		);
 	});

@@ -74,18 +74,22 @@ function RolePicker({
 /**
  * Changes an approved member's areas: opens the picker on request and saves
  * the picked areas in one decision, so a half-done edit never reaches nomcp.
+ * `areas` is the open draft (null while closed); the card holds it so the
+ * role can't change underneath an open edit.
  */
 function AreaEditor({
 	entry,
 	isBusy,
+	areas,
+	setAreas,
 	onSave,
 }: {
 	entry: McpAccessEntry;
 	isBusy: boolean;
+	areas: McpAccessArea[] | null;
+	setAreas: (areas: McpAccessArea[] | null) => void;
 	onSave: (areas: McpAccessArea[]) => void;
 }): JSX.Element {
-	const [areas, setAreas] = useState<McpAccessArea[] | null>(null);
-
 	if (areas === null) {
 		return (
 			<Button
@@ -135,8 +139,8 @@ function AreaEditor({
  * One member's nomcp access: who they are, the last decision, when they last
  * used it, and the actions their status allows. A pending or denied member is
  * approved with the picked role and Notion areas (Main by default); an
- * approved member's role changes as soon as another one is picked, and their
- * areas once the admin saves them.
+ * approved member's role changes as soon as another one is picked (not while
+ * an area edit is open), and their areas once the admin saves them.
  */
 export function McpAccessCard({
 	entry,
@@ -153,6 +157,8 @@ export function McpAccessCard({
 	const [areas, setAreas] = useState<McpAccessArea[]>([
 		...DEFAULT_MCP_ACCESS_AREAS,
 	]);
+	/** An approved member's area edit in progress; null while closed. */
+	const [areaDraft, setAreaDraft] = useState<McpAccessArea[] | null>(null);
 	const isActive = entry.member_status === "active";
 
 	return (
@@ -195,7 +201,7 @@ export function McpAccessCard({
 						<RolePicker
 							name={entry.name}
 							value={entry.role ?? DEFAULT_MCP_ACCESS_ROLE}
-							disabled={isBusy}
+							disabled={isBusy || areaDraft !== null}
 							onChange={(next) => {
 								if (next !== entry.role) onSetRole(next);
 							}}
@@ -210,7 +216,13 @@ export function McpAccessCard({
 						>
 							Revoke
 						</Button>
-						<AreaEditor entry={entry} isBusy={isBusy} onSave={onSetAreas} />
+						<AreaEditor
+							entry={entry}
+							isBusy={isBusy}
+							areas={areaDraft}
+							setAreas={setAreaDraft}
+							onSave={onSetAreas}
+						/>
 					</>
 				) : (
 					<>

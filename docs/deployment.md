@@ -303,8 +303,9 @@ and read) or an `editor` (also create, edit and comment), for one or both Notion
   ran was approved as an editor. New admins file a request like anyone else and can approve
   themselves.
 - **Areas of earlier approvals:** migration `20261214120000_nomcp_access_areas.sql` gave everyone
-  approved at that point Main and Dev, so nobody lost access. Pending and declined members start
-  with Main.
+  approved at that point Main and Dev, so nobody lost access. Pending members, and members whose
+  request is denied or whose access is revoked, hold Main only, which is also what the next
+  approval starts from.
 
 **Release order.** `mcp_principal()` contract v2 adds `access_status` (`pending`, `approved` or
 `denied`) and `access_role` (`reader` or `editor` while approved, otherwise `null`). The migration

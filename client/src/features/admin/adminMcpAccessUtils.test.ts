@@ -117,7 +117,18 @@ describe("formatting", () => {
 		const entry = mcpAccessEntry();
 		expect(
 			describeSavedDecision(entry, { action: "approve", role: "editor" }),
-		).toBe("Ada Lovelace can now use the Notion MCP as editor.");
+		).toBe(
+			"Ada Lovelace can now use the Notion MCP as editor for Main (Home of TUM.ai).",
+		);
+		expect(
+			describeSavedDecision(entry, {
+				action: "approve",
+				role: "reader",
+				areas: ["dev", "main"],
+			}),
+		).toBe(
+			"Ada Lovelace can now use the Notion MCP as reader for Main (Home of TUM.ai) and Dev.",
+		);
 		expect(
 			describeSavedDecision(entry, { action: "set_role", role: "reader" }),
 		).toBe("Ada Lovelace is now a reader.");

@@ -25,8 +25,8 @@ const STATUS_TEXT: Record<
 		summary: `approved as ${role ?? "editor"}`,
 		detail:
 			role === "reader"
-				? "Your AI apps can search and read TUM.ai's Notion workspace."
-				: "Your AI apps can read and edit TUM.ai's Notion workspace as you.",
+				? "Your AI apps can search and read the Notion areas below."
+				: "Your AI apps can read and edit the Notion areas below as you.",
 	}),
 	denied: () => ({
 		summary: "declined",

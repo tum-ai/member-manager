@@ -201,7 +201,7 @@ describe("nomcp access routes", () => {
 			);
 		});
 
-		test("keeps the areas when access is revoked", async () => {
+		test("resets the areas to Main when access is revoked", async () => {
 			storeAccess({
 				status: "approved",
 				role: "editor",
@@ -211,7 +211,7 @@ describe("nomcp access routes", () => {
 			assert.strictEqual((await decide({ action: "revoke" })).statusCode, 200);
 
 			assert.strictEqual(storedRow()?.status, "denied");
-			assert.deepStrictEqual(storedRow()?.areas, ["main", "dev"]);
+			assert.deepStrictEqual(storedRow()?.areas, ["main"]);
 		});
 
 		test("denies a pending request with a note", async () => {

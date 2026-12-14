@@ -1,4 +1,5 @@
 import {
+	DEFAULT_MCP_ACCESS_AREAS,
 	MCP_ACCESS_ACTION_FROM,
 	type McpAccessArea,
 	type McpAccessDecision,
@@ -98,9 +99,9 @@ export async function listMcpAccess(): Promise<McpAccessEntry[]> {
 }
 
 /**
- * The columns a decision writes besides `decided_at` and `decided_by`. Areas
- * change only on approve and set_areas: a denied or revoked member keeps
- * theirs, which grant nothing until an approval sets them again.
+ * The columns a decision writes besides `decided_at` and `decided_by`. Deny
+ * and revoke reset the areas to Main, the default the next approval starts
+ * from, so a declined row never holds a stale grant.
  */
 function decisionChange(
 	decision: McpAccessDecision,
@@ -119,7 +120,12 @@ function decisionChange(
 			return { areas: decision.areas };
 		case "deny":
 		case "revoke":
-			return { status: "denied", role: null, decision_note: decision.note };
+			return {
+				status: "denied",
+				role: null,
+				areas: [...DEFAULT_MCP_ACCESS_AREAS],
+				decision_note: decision.note,
+			};
 		default: {
 			const unhandled: never = decision;
 			void unhandled;
@@ -130,8 +136,10 @@ function decisionChange(
 
 /**
  * Applies an admin's decision. The update only matches the status the
- * decision was checked against, so two admins deciding at once can't both
- * win: the second gets a conflict and reloads.
+ * decision was checked against, so a status change (approve, deny, revoke)
+ * can't race another one: the second gets a conflict and reloads. Role and
+ * area changes keep the status, so between two admins on stale pages the
+ * last save wins.
  */
 export async function decideMcpAccess(
 	userId: string,

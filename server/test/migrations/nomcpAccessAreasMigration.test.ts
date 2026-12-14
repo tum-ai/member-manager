@@ -33,7 +33,7 @@ const functionBody = (sql: string): string =>
 test("areas default to Main and only hold known areas, at least one", () => {
 	assert.match(
 		migration,
-		/add column if not exists "areas" text\[\] not null default '\{main\}'\s+constraint "mcp_access_areas_known"\s+check \(cardinality\("areas"\) >= 1 and "areas" <@ array\['main', 'dev'\]::text\[\]\);/,
+		/add column if not exists "areas" text\[\] not null default '\{main\}'\s+constraint "mcp_access_areas_known"[\s\S]*?check \("areas" in \('\{main\}'::text\[\], '\{dev\}'::text\[\], '\{main,dev\}'::text\[\]\)\);/,
 	);
 	// The check and the shared contract name the same areas.
 	assert.deepStrictEqual([...MCP_ACCESS_AREAS], ["main", "dev"]);
@@ -115,8 +115,18 @@ describe("nomcp access areas against the local database", {
 		assert.strictEqual(output, "{main,dev}");
 	});
 
-	test("empty, unknown and missing areas are refused", () => {
-		for (const areas of ["'{}'", "'{main,finance}'", "'{other}'", "null"]) {
+	test("empty, unknown, duplicate, reordered, nested and missing areas are refused", () => {
+		for (const areas of [
+			"'{}'",
+			"'{main,finance}'",
+			"'{other}'",
+			"'{main,main}'",
+			"'{dev,main}'",
+			"'{{main,dev}}'",
+			"'[0:1]={main,dev}'",
+			"'{main,NULL}'",
+			"null",
+		]) {
 			assert.throws(
 				() =>
 					runInRollback([

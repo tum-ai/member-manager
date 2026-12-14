@@ -1,4 +1,5 @@
 import {
+	DEFAULT_MCP_ACCESS_AREAS,
 	MCP_ACCESS_AREA_LABELS,
 	type McpAccessArea,
 	type McpAccessDecisionInput,
@@ -130,7 +131,7 @@ export function describeSavedDecision(
 ): string {
 	switch (decision.action) {
 		case "approve":
-			return `${entry.name} can now use the Notion MCP as ${decision.role}.`;
+			return `${entry.name} can now use the Notion MCP as ${decision.role} for ${describeAreas(decision.areas ?? DEFAULT_MCP_ACCESS_AREAS)}.`;
 		case "set_role":
 			return `${entry.name} is now ${decision.role === "editor" ? "an editor" : "a reader"}.`;
 		case "set_areas":

@@ -191,6 +191,22 @@ describe("McpAccessCard", () => {
 		).toBeVisible();
 	});
 
+	it("locks the role while an area change is open", async () => {
+		const handlers = renderCard(
+			mcpAccessEntry({ status: "approved", role: "editor", areas: ["main"] }),
+		);
+
+		await userEvent.click(
+			screen.getByRole("button", {
+				name: "Change Notion areas for Ada Lovelace",
+			}),
+		);
+		expect(screen.getByRole("radio", { name: "Reader" })).toBeDisabled();
+		await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+		expect(screen.getByRole("radio", { name: "Reader" })).toBeEnabled();
+		expect(handlers.onSetRole).not.toHaveBeenCalled();
+	});
+
 	it("approves a declined member again, and shows the note", async () => {
 		const handlers = renderCard(
 			// Revoked after having both areas: approving again starts from Main.
