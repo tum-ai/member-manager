@@ -61,8 +61,12 @@ describe("mcpAccessDecisionSchema", () => {
 			"main",
 			"dev",
 		]);
+		assert.deepEqual(normalizeMcpAccessAreas(["alumni", "main"]), [
+			"main",
+			"alumni",
+		]);
 		assert.deepEqual(normalizeMcpAccessAreas([]), []);
-		assert.deepEqual(MCP_ACCESS_AREAS, ["main", "dev"]);
+		assert.deepEqual(MCP_ACCESS_AREAS, ["main", "dev", "alumni"]);
 	});
 
 	test("deny and revoke take an optional, trimmed note", () => {

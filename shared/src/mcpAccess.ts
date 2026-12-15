@@ -18,16 +18,19 @@ export type McpAccessRole = z.infer<typeof mcpAccessRoleSchema>;
 
 /**
  * The top-level Notion areas nomcp can open to a member
- * (`public.mcp_access.areas`, migration `20261214120000_nomcp_access_areas.sql`):
- * `main` is Home of TUM.ai, `dev` the Dev teamspace page. nomcp enforces them.
+ * (`public.mcp_access.areas`, migrations `20261214120000_nomcp_access_areas.sql`
+ * and `20261215120000_nomcp_alumni_area.sql`): `main` is Home of TUM.ai, `dev`
+ * the Dev teamspace page, `alumni` the Alumni page (Inos Spielplatz). nomcp
+ * enforces them; its `src/access/areas.ts` lists the same keys.
  */
-export const MCP_ACCESS_AREAS = ["main", "dev"] as const;
+export const MCP_ACCESS_AREAS = ["main", "dev", "alumni"] as const;
 export const mcpAccessAreaSchema = z.enum(MCP_ACCESS_AREAS);
 export type McpAccessArea = z.infer<typeof mcpAccessAreaSchema>;
 
 export const MCP_ACCESS_AREA_LABELS: Record<McpAccessArea, string> = {
 	main: "Main (Home of TUM.ai)",
 	dev: "Dev",
+	alumni: "Alumni (Inos Spielplatz)",
 };
 
 /** New approvals get Main only unless the admin picks more. */
