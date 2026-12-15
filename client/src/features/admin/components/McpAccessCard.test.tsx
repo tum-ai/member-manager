@@ -73,6 +73,23 @@ describe("McpAccessCard", () => {
 		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor", ["dev"]);
 	});
 
+	it("approves with Alumni when it is ticked", async () => {
+		const handlers = renderCard(mcpAccessEntry());
+		const alumni = screen.getByRole("checkbox", {
+			name: "Alumni (Inos Spielplatz)",
+		});
+
+		expect(alumni).not.toBeChecked();
+		await userEvent.click(alumni);
+		await userEvent.click(
+			screen.getByRole("button", { name: "Approve Ada Lovelace as editor" }),
+		);
+		expect(handlers.onApprove).toHaveBeenLastCalledWith("editor", [
+			"main",
+			"alumni",
+		]);
+	});
+
 	it("never leaves the areas empty", async () => {
 		renderCard(mcpAccessEntry());
 

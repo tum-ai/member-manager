@@ -35,8 +35,11 @@ test("areas default to Main and only hold known areas, at least one", () => {
 		migration,
 		/add column if not exists "areas" text\[\] not null default '\{main\}'\s+constraint "mcp_access_areas_known"[\s\S]*?check \("areas" in \('\{main\}'::text\[\], '\{dev\}'::text\[\], '\{main,dev\}'::text\[\]\)\);/,
 	);
-	// The check and the shared contract name the same areas.
-	assert.deepStrictEqual([...MCP_ACCESS_AREAS], ["main", "dev"]);
+	// The areas known then; 20261215120000_nomcp_alumni_area.sql adds `alumni`.
+	assert.deepStrictEqual(
+		MCP_ACCESS_AREAS.filter((area) => area !== "alumni"),
+		["main", "dev"],
+	);
 });
 
 test("members approved before areas existed keep Dev", () => {

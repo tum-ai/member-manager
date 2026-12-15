@@ -47,7 +47,7 @@ export default function AdminMcpAccessPage(): JSX.Element {
 	return (
 		<AdminRequestsLayout
 			title="Notion MCP access"
-			description="Decide who can use the TUM.ai Notion MCP (nomcp) from their AI apps, as a reader or an editor, and which Notion areas they reach: Main (Home of TUM.ai), Dev, or both. Members appear here when they first connect an app."
+			description="Decide who can use the TUM.ai Notion MCP (nomcp) from their AI apps, as a reader or an editor, and which Notion areas they reach: Main (Home of TUM.ai), Dev and Alumni (Inos Spielplatz). Members appear here when they first connect an app."
 			isLoading={access.isLoading}
 			error={access.error}
 		>

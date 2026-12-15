@@ -42,6 +42,9 @@ describe("areas", () => {
 		expect(describeAreas(["dev", "main"])).toBe(
 			"Main (Home of TUM.ai) and Dev",
 		);
+		expect(describeAreas(["alumni", "dev", "main"])).toBe(
+			"Main (Home of TUM.ai), Dev and Alumni (Inos Spielplatz)",
+		);
 		expect(describeAreas([])).toBe("");
 	});
 
