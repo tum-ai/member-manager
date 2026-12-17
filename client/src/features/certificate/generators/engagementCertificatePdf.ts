@@ -113,11 +113,38 @@ export async function generateEngagementCertificatePdf(
 		doc.setFont("helvetica", "normal");
 	};
 
+	const printEngagementRow = (
+		periodLines: string[],
+		deptLines: string[],
+		hoursLines: string[],
+	) => {
+		const rowLines = Math.max(
+			periodLines.length,
+			deptLines.length,
+			hoursLines.length,
+		);
+		setTextColor(PDF_COLORS.text);
+		doc.setFont("helvetica", "bold");
+		for (let i = 0; i < rowLines; i++) {
+			if (periodLines[i]) doc.text(periodLines[i], colX1, y);
+			if (deptLines[i]) doc.text(deptLines[i], colX2, y);
+			if (hoursLines[i]) doc.text(hoursLines[i], colX3, y);
+			y += lineHeight;
+		}
+		doc.setFont("helvetica", "normal");
+		y += 1;
+	};
+
+	// Set while an engagement's tasks are printed, so a page break inside
+	// them repeats that engagement's row marked as continued.
+	let printContinuationRow: (() => void) | null = null;
+
 	const ensureSpace = (needed: number) => {
 		if (y + needed > maxY) {
 			doc.addPage();
 			y = margin;
 			printTableHeader();
+			printContinuationRow?.();
 		}
 	};
 
@@ -155,19 +182,19 @@ export async function generateEngagementCertificatePdf(
 			.filter(Boolean)
 			.map((task) => doc.splitTextToSize(task, taskWidth) as string[]);
 
-		// Keep the engagement header together with its first task.
-		ensureSpace((headerLines + (tasks[0]?.length ?? 0)) * lineHeight);
+		// Keep the engagement row together with the first line of its first
+		// task; longer tasks continue line by line on the next page.
+		ensureSpace(
+			(headerLines + Math.min(tasks[0]?.length ?? 0, 1)) * lineHeight + 1,
+		);
+		printEngagementRow(wrappedPeriod, wrappedDept, wrappedHours);
 
-		setTextColor(PDF_COLORS.text);
-		doc.setFont("helvetica", "bold");
-		for (let i = 0; i < headerLines; i++) {
-			if (wrappedPeriod[i]) doc.text(wrappedPeriod[i], colX1, y);
-			if (wrappedDept[i]) doc.text(wrappedDept[i], colX2, y);
-			if (wrappedHours[i]) doc.text(wrappedHours[i], colX3, y);
-			y += lineHeight;
-		}
-		doc.setFont("helvetica", "normal");
-		y += 1;
+		const wrappedContinuedDept: string[] = doc.splitTextToSize(
+			`${deptText} (continued)`,
+			col2Width,
+		);
+		printContinuationRow = () =>
+			printEngagementRow(wrappedPeriod, wrappedContinuedDept, wrappedHours);
 
 		for (const taskLines of tasks) {
 			for (let i = 0; i < taskLines.length; i++) {
@@ -182,6 +209,7 @@ export async function generateEngagementCertificatePdf(
 			}
 		}
 
+		printContinuationRow = null;
 		y += 6;
 	}
 
