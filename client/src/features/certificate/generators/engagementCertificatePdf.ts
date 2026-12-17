@@ -84,24 +84,71 @@ export async function generateEngagementCertificatePdf(
 	doc.text(wrappedIntro, margin, y);
 	y += wrappedIntro.length * 7 + 10;
 
-	const col1Width = 35;
-	const col2Width = 45;
-	const col3Width = 20;
-	const col4Width = maxWidth - col1Width - col2Width - col3Width - 15;
+	// Period, department and hours form one header row per engagement; the
+	// tasks follow underneath at the full text width, so long descriptions
+	// stay readable instead of wrapping in a narrow fourth column.
+	const col1Width = 40;
+	const col3Width = 25;
+	const col2Width = maxWidth - col1Width - col3Width - 10;
 
 	const colX1 = margin;
 	const colX2 = colX1 + col1Width + 5;
 	const colX3 = colX2 + col2Width + 5;
-	const colX4 = colX3 + col3Width + 5;
 
-	doc.setFont("helvetica", "bold");
-	doc.text("Time Period", colX1, y);
-	doc.text("Department", colX2, y);
-	doc.text("Hours", colX3, y);
-	doc.text("Tasks", colX4, y);
-	y += 8;
+	const bullet = "•";
+	const bulletOffset = 5;
+	const taskX = margin + bulletOffset;
+	const taskWidth = maxWidth - bulletOffset;
+	const lineHeight = 6;
 
-	doc.setFont("helvetica", "normal");
+	const setTextColor = (color: readonly number[]) =>
+		doc.setTextColor(color[0], color[1], color[2]);
+
+	const printTableHeader = () => {
+		doc.setFont("helvetica", "bold");
+		doc.text("Time Period", colX1, y);
+		doc.text("Department", colX2, y);
+		doc.text("Hours", colX3, y);
+		y += 8;
+		doc.setFont("helvetica", "normal");
+	};
+
+	const printEngagementRow = (
+		periodLines: string[],
+		deptLines: string[],
+		hoursLines: string[],
+	) => {
+		const rowLines = Math.max(
+			periodLines.length,
+			deptLines.length,
+			hoursLines.length,
+		);
+		setTextColor(PDF_COLORS.text);
+		doc.setFont("helvetica", "bold");
+		for (let i = 0; i < rowLines; i++) {
+			if (periodLines[i]) doc.text(periodLines[i], colX1, y);
+			if (deptLines[i]) doc.text(deptLines[i], colX2, y);
+			if (hoursLines[i]) doc.text(hoursLines[i], colX3, y);
+			y += lineHeight;
+		}
+		doc.setFont("helvetica", "normal");
+		y += 1;
+	};
+
+	// Set while an engagement's tasks are printed, so a page break inside
+	// them repeats that engagement's row marked as continued.
+	let printContinuationRow: (() => void) | null = null;
+
+	const ensureSpace = (needed: number) => {
+		if (y + needed > maxY) {
+			doc.addPage();
+			y = margin;
+			printTableHeader();
+			printContinuationRow?.();
+		}
+	};
+
+	printTableHeader();
 
 	for (const engagement of engagements) {
 		const start = formatMonthYear(engagement.startDate);
@@ -118,90 +165,52 @@ export async function generateEngagementCertificatePdf(
 			? `${engagement.weeklyHours} h/w`
 			: "";
 
-		const tasks = engagement.tasksDescription
-			.split("\n")
-			.map((t) => t.trim())
-			.filter(Boolean);
-
-		const wrappedPeriod = doc.splitTextToSize(period, col1Width);
-		const wrappedDept = doc.splitTextToSize(deptText, col2Width);
-		const wrappedHours = hoursText
+		const wrappedPeriod: string[] = doc.splitTextToSize(period, col1Width);
+		const wrappedDept: string[] = doc.splitTextToSize(deptText, col2Width);
+		const wrappedHours: string[] = hoursText
 			? doc.splitTextToSize(hoursText, col3Width)
 			: [];
-
-		const checkmark = "•";
-		const checkmarkOffset = 5;
-		const indentX = colX4 + checkmarkOffset;
-
-		const formattedTasks: { check: boolean; line: string }[] = [];
-		for (const task of tasks) {
-			const wrapped = doc.splitTextToSize(
-				task,
-				col4Width - checkmarkOffset - 1,
-			);
-			if (wrapped.length > 0) {
-				formattedTasks.push({ check: true, line: wrapped[0] });
-				for (let i = 1; i < wrapped.length; i++) {
-					formattedTasks.push({ check: false, line: wrapped[i] });
-				}
-			}
-		}
-
-		const lines = Math.max(
+		const headerLines = Math.max(
 			wrappedPeriod.length,
 			wrappedDept.length,
 			wrappedHours.length,
-			formattedTasks.length,
 		);
-		const lineHeight = 6;
 
-		for (let i = 0; i < lines; i++) {
-			doc.setTextColor(
-				PDF_COLORS.text[0],
-				PDF_COLORS.text[1],
-				PDF_COLORS.text[2],
-			);
+		const tasks = engagement.tasksDescription
+			.split("\n")
+			.map((t) => t.trim())
+			.filter(Boolean)
+			.map((task) => doc.splitTextToSize(task, taskWidth) as string[]);
 
-			if (wrappedPeriod[i]) doc.text(wrappedPeriod[i], colX1, y);
-			if (wrappedDept[i]) doc.text(wrappedDept[i], colX2, y);
-			if (wrappedHours[i]) doc.text(wrappedHours[i], colX3, y);
+		// Keep the engagement row together with the first line of its first
+		// task; longer tasks continue line by line on the next page.
+		ensureSpace(
+			(headerLines + Math.min(tasks[0]?.length ?? 0, 1)) * lineHeight + 1,
+		);
+		printEngagementRow(wrappedPeriod, wrappedDept, wrappedHours);
 
-			const taskLine = formattedTasks[i];
-			if (taskLine) {
-				if (taskLine.check) {
-					doc.setTextColor(
-						PDF_COLORS.primary[0],
-						PDF_COLORS.primary[1],
-						PDF_COLORS.primary[2],
-					);
-					doc.text(checkmark, colX4, y);
-					doc.setTextColor(
-						PDF_COLORS.text[0],
-						PDF_COLORS.text[1],
-						PDF_COLORS.text[2],
-					);
-					doc.text(taskLine.line, colX4 + checkmarkOffset, y);
-				} else {
-					doc.text(taskLine.line, indentX, y);
+		const wrappedContinuedDept: string[] = doc.splitTextToSize(
+			`${deptText} (continued)`,
+			col2Width,
+		);
+		printContinuationRow = () =>
+			printEngagementRow(wrappedPeriod, wrappedContinuedDept, wrappedHours);
+
+		for (const taskLines of tasks) {
+			for (let i = 0; i < taskLines.length; i++) {
+				ensureSpace(lineHeight);
+				if (i === 0) {
+					setTextColor(PDF_COLORS.primary);
+					doc.text(bullet, margin, y);
+					setTextColor(PDF_COLORS.text);
 				}
-			}
-
-			y += lineHeight;
-			if (y > maxY) {
-				doc.addPage();
-				y = margin;
-				// reprint table headers on the new page
-				doc.setFont("helvetica", "bold");
-				doc.text("Time Period", colX1, y);
-				doc.text("Department", colX2, y);
-				doc.text("Hours", colX3, y);
-				doc.text("Tasks", colX4, y);
-				y += 8;
-				doc.setFont("helvetica", "normal");
+				doc.text(taskLines[i], taskX, y);
+				y += lineHeight;
 			}
 		}
 
-		y += 4;
+		printContinuationRow = null;
+		y += 6;
 	}
 
 	let pronoun = "their";
@@ -210,13 +219,18 @@ export async function generateEngagementCertificatePdf(
 
 	const valueText = `For the active and continuous contribution to TUM.ai, a high level of responsibility, personal commitment, team-spirit and curiosity are indispensable.\n\nWe thank ${fullName} for ${pronoun} commitment and enriching contribution to TUM.ai.`;
 	const wrappedValue = doc.splitTextToSize(valueText.trim(), maxWidth);
-	doc.text(wrappedValue, margin, y);
-	y += wrappedValue.length * 7 + 10;
+	const valueHeight = wrappedValue.length * 7 + 10;
+	const signatureHeight = 30;
 
-	if (y + 30 > maxY) {
+	// Keep the closing text and the signatures together, so the board's
+	// names never end up alone on the last page.
+	if (y + valueHeight + signatureHeight > maxY) {
 		doc.addPage();
 		y = margin;
 	}
+
+	doc.text(wrappedValue, margin, y);
+	y += valueHeight;
 
 	doc.setFontSize(11);
 	doc.setFont("helvetica", "normal");

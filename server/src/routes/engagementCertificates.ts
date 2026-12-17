@@ -1,3 +1,4 @@
+import { ENGAGEMENT_TASKS_MAX_LENGTH } from "@member-manager/shared";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { DatabaseError } from "../lib/errors.js";
@@ -47,7 +48,7 @@ const EngagementEntrySchema = z
 			(value) => (value === "" ? undefined : value),
 			z.enum(ENGAGEMENT_SPECIAL_ROLES).optional(),
 		),
-		tasksDescription: z.string().trim().min(1).max(1000),
+		tasksDescription: z.string().trim().min(1).max(ENGAGEMENT_TASKS_MAX_LENGTH),
 	})
 	.refine(
 		(entry) => {

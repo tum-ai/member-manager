@@ -15,8 +15,11 @@ export interface BoardMember {
 }
 
 export const DEFAULT_BOARD_MEMBERS = {
-	president: { name: "Sami Haddouti", title: "TUM.ai President" },
-	vicePresident: { name: "Julian Sikora", title: "TUM.ai Vice President" },
+	president: { name: "Julius Riel", title: "TUM.ai President" },
+	vicePresident: {
+		name: "Elena Rostomashvili",
+		title: "TUM.ai Vice President",
+	},
 } as const;
 
 export function loadImageAsBase64(src: string): Promise<string> {

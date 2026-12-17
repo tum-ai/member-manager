@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_BOARD_MEMBERS } from "@/lib/pdfUtils";
 import type { EngagementSchema } from "@/lib/schemas";
 import type { Member } from "@/types";
 import { generateEngagementCertificatePdf } from "./engagementCertificatePdf";
@@ -19,7 +20,13 @@ const { jsPDFMock, lastInstance } = vi.hoisted(() => {
 			setTextColor: vi.fn(),
 			setLineHeightFactor: vi.fn(),
 			text: vi.fn(),
-			splitTextToSize: vi.fn((text: string) => [text]),
+			// "MULTILINE:<n>" stands in for a task that wraps into n lines.
+			splitTextToSize: vi.fn((text: string) => {
+				const match = /^MULTILINE:(\d+)$/.exec(text);
+				return match
+					? Array.from({ length: Number(match[1]) }, (_, i) => `line ${i}`)
+					: [text];
+			}),
 			addImage: vi.fn(),
 			addPage: vi.fn(),
 			output: vi.fn(() => new Blob(["pdf"], { type: "application/pdf" })),
@@ -167,6 +174,109 @@ describe("generateEngagementCertificatePdf", () => {
 
 		expect(blob).toBeInstanceOf(Blob);
 		expect(lastInstance.current?.addPage).toHaveBeenCalled();
+	});
+
+	it("prints tasks as full-width bullets under a three-column header", async () => {
+		await generateEngagementCertificatePdf(member, [
+			makeEngagement({ tasksDescription: "Built tooling\nMentored members" }),
+		]);
+
+		const doc = lastInstance.current;
+		const textCalls = vi.mocked(doc?.text ?? vi.fn()).mock.calls;
+		const textArgs = textCalls.map((call) => call[0]);
+		expect(textArgs).toContain("Time Period");
+		expect(textArgs).toContain("Department");
+		expect(textArgs).toContain("Hours");
+		expect(textArgs).not.toContain("Tasks");
+
+		// A4 is 210 mm wide with 20 mm margins: 170 mm of text width, minus the
+		// 5 mm bullet indent.
+		const splitCalls = vi.mocked(doc?.splitTextToSize ?? vi.fn()).mock.calls;
+		expect(splitCalls).toContainEqual(["Built tooling", 165]);
+		expect(splitCalls).toContainEqual(["Mentored members", 165]);
+
+		const bulletXs = textCalls
+			.filter((call) => call[0] === "•")
+			.map((call) => call[1]);
+		expect(bulletXs).toEqual([20, 20]);
+		expect(textCalls).toContainEqual(["Built tooling", 25, expect.any(Number)]);
+	});
+
+	it("moves the closing text to a new page together with the signatures", async () => {
+		// One engagement whose tasks end where the closing text would still fit
+		// on page one but the signatures below it would not.
+		const tasks = Array.from({ length: 23 }, (_, i) => `Task ${i}`).join("\n");
+		await generateEngagementCertificatePdf(member, [
+			makeEngagement({ tasksDescription: tasks }),
+		]);
+
+		const doc = lastInstance.current;
+		const addPage = vi.mocked(doc?.addPage ?? vi.fn());
+		const text = vi.mocked(doc?.text ?? vi.fn());
+		expect(addPage).toHaveBeenCalledTimes(1);
+
+		const callOrderOf = (predicate: (arg: unknown) => boolean) => {
+			const index = text.mock.calls.findIndex((call) => predicate(call[0]));
+			return text.mock.invocationCallOrder[index];
+		};
+		const closingOrder = callOrderOf(
+			(arg) =>
+				Array.isArray(arg) &&
+				String(arg[0]).startsWith("For the active and continuous"),
+		);
+		const signatureOrder = callOrderOf(
+			(arg) => arg === DEFAULT_BOARD_MEMBERS.president.name,
+		);
+		const pageBreakOrder = addPage.mock.invocationCallOrder[0];
+
+		expect(pageBreakOrder).toBeLessThan(closingOrder);
+		expect(closingOrder).toBeLessThan(signatureOrder);
+	});
+
+	it("starts a long first task on the first page instead of skipping it", async () => {
+		await generateEngagementCertificatePdf(member, [
+			makeEngagement({ tasksDescription: "MULTILINE:40" }),
+		]);
+
+		const doc = lastInstance.current;
+		const text = vi.mocked(doc?.text ?? vi.fn());
+		const addPage = vi.mocked(doc?.addPage ?? vi.fn());
+		const firstLineIndex = text.mock.calls.findIndex(
+			(call) => call[0] === "line 0",
+		);
+
+		expect(addPage).toHaveBeenCalled();
+		expect(text.mock.invocationCallOrder[firstLineIndex]).toBeLessThan(
+			addPage.mock.invocationCallOrder[0],
+		);
+	});
+
+	it("repeats the engagement row as continued when its tasks span pages", async () => {
+		const tasks = Array.from({ length: 40 }, (_, i) => `Task ${i}`).join("\n");
+		await generateEngagementCertificatePdf(member, [
+			makeEngagement({ tasksDescription: tasks }),
+			makeEngagement({ id: "e2", department: "Marketing" }),
+		]);
+
+		const doc = lastInstance.current;
+		const text = vi.mocked(doc?.text ?? vi.fn());
+		const addPage = vi.mocked(doc?.addPage ?? vi.fn());
+		const textArgs = text.mock.calls.map((call) => call[0]);
+
+		expect(textArgs).toContain("Software Development (continued)");
+		expect(textArgs).not.toContain("Marketing (continued)");
+
+		const continuedIndex = textArgs.indexOf("Software Development (continued)");
+		const firstSpilledTask = textArgs.findIndex(
+			(arg, index) =>
+				index > continuedIndex &&
+				typeof arg === "string" &&
+				arg.startsWith("Task "),
+		);
+		expect(addPage.mock.invocationCallOrder[0]).toBeLessThan(
+			text.mock.invocationCallOrder[continuedIndex],
+		);
+		expect(firstSpilledTask).toBeGreaterThan(continuedIndex);
 	});
 
 	it("uses custom board members in the signature block", async () => {

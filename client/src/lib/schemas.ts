@@ -5,6 +5,7 @@ export type {
 } from "@member-manager/shared";
 export { profileSepaSchema, sepaSchema } from "@member-manager/shared";
 
+import { ENGAGEMENT_TASKS_MAX_LENGTH } from "@member-manager/shared";
 import { z } from "zod";
 import { ENGAGEMENT_SPECIAL_ROLES } from "./constants";
 import { LINKEDIN_PROFILE_URL_REGEX } from "./linkedin";
@@ -90,7 +91,10 @@ export const engagementSchema = z
 		tasksDescription: z
 			.string()
 			.min(1, "Tasks description is required")
-			.max(1000, "Tasks description is too long (max 1000 characters)")
+			.max(
+				ENGAGEMENT_TASKS_MAX_LENGTH,
+				`Tasks description is too long (max ${ENGAGEMENT_TASKS_MAX_LENGTH} characters)`,
+			)
 			.refine(
 				(val) => val.trim().length > 0,
 				"Tasks description cannot be empty",
