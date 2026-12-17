@@ -1,6 +1,7 @@
 import "../setup.js";
 import assert from "node:assert";
 import { after, before, describe, test } from "node:test";
+import { ENGAGEMENT_TASKS_MAX_LENGTH } from "@member-manager/shared";
 import type { FastifyInstance } from "fastify";
 import {
 	resetSlackNotifier,
@@ -118,6 +119,43 @@ describe("Engagement Certificate Routes", async () => {
 			>
 		)[0];
 		assert.ok(!Object.hasOwn(storedEngagement, "specialRole"));
+	});
+
+	test("accepts a tasks description up to the shared limit and rejects longer ones", async () => {
+		const submit = (tasksDescription: string) =>
+			app.inject({
+				method: "POST",
+				url: "/api/engagement-certificates",
+				headers: {
+					...authHeaders(testTokens.user),
+					"content-type": "application/json",
+				},
+				payload: JSON.stringify({
+					engagements: [
+						{
+							id: "eng-long-tasks",
+							startDate: "2025-10-01",
+							endDate: "2026-03-31",
+							isStillActive: false,
+							weeklyHours: "10",
+							department: "Software Development",
+							isTeamLead: false,
+							tasksDescription,
+						},
+					],
+				}),
+			});
+
+		assert.strictEqual(ENGAGEMENT_TASKS_MAX_LENGTH, 3000);
+
+		resetDatabase();
+		const atLimit = await submit("x".repeat(ENGAGEMENT_TASKS_MAX_LENGTH));
+		assert.strictEqual(atLimit.statusCode, 201);
+
+		resetDatabase();
+		const overLimit = await submit("x".repeat(ENGAGEMENT_TASKS_MAX_LENGTH + 1));
+		assert.strictEqual(overLimit.statusCode, 400);
+		assert.strictEqual(mockDatabase.engagement_certificate_requests.length, 0);
 	});
 
 	test("alumni member can submit an engagement certificate request", async () => {

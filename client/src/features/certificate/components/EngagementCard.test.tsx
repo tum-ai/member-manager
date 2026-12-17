@@ -86,6 +86,6 @@ describe("EngagementCard", () => {
 			screen.getByLabelText(/tasks \/ responsibilities/i),
 			"Hello",
 		);
-		expect(screen.getByText("5/1000 chars")).toBeInTheDocument();
+		expect(screen.getByText("5/3000 chars")).toBeInTheDocument();
 	});
 });

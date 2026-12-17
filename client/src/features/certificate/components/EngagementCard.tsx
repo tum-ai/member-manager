@@ -1,3 +1,4 @@
+import { ENGAGEMENT_TASKS_MAX_LENGTH } from "@member-manager/shared";
 import { Trash2 } from "lucide-react";
 import { Controller, type UseFormReturn } from "react-hook-form";
 
@@ -260,7 +261,7 @@ export function EngagementCard({
 										(form.watch(`engagements.${index}.tasksDescription`) || "")
 											.length
 									}
-									/1000 chars
+									/{ENGAGEMENT_TASKS_MAX_LENGTH} chars
 								</span>
 							</div>
 						)}

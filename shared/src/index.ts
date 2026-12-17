@@ -5,6 +5,7 @@ export * from "./contracts.js";
 export * from "./cv.js";
 export * from "./doorPins.js";
 export * from "./educationCourses.js";
+export * from "./engagementCertificates.js";
 export * from "./finance.js";
 export * from "./iban.js";
 export * from "./jobs.js";
