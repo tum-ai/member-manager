@@ -47,7 +47,7 @@
 		"@biomejs/biome": "^2.4.16",
 		"@storybook/addon-a11y": "^10.4.5",
 		"@storybook/addon-docs": "^10.4.5",
-		"@storybook/addon-vitest": "^10.4.5",
+		"@storybook/addon-vitest": "^10.6.2",
 		"@storybook/react-vite": "^10.4.5",
 		"@tailwindcss/vite": "^4.3.1",
 		"@testing-library/jest-dom": "^6.9.1",
