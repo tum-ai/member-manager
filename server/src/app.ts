@@ -1,9 +1,9 @@
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
-import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyInstance } from "fastify";
 import { installLocalBugReportStub } from "./lib/githubIssues.js";
 import { isLocalAdminBootstrapEnabled } from "./lib/localAdmin.js";
+import { registerRateLimits } from "./lib/rateLimits.js";
 import { assertFieldEncryptionConfigured } from "./lib/sensitiveData.js";
 import { installLocalBugReportSlackStub } from "./lib/slackNotifier.js";
 import { errorHandler } from "./plugins/errorHandler.js";
@@ -58,17 +58,8 @@ export const buildApp = async (): Promise<FastifyInstance> => {
 
 	// Plugins
 	await server.register(helmet);
-	await server.register(rateLimit, {
-		max: 100,
-		timeWindow: "1 minute",
-		// Loopback callers (local dev + the E2E suite, which fires the whole suite
-		// from one host) would otherwise trip the per-IP limit and flake. Production
-		// keeps the full limit (empty allowList). NOTE: `trustProxy` is intentionally
-		// left unset, so behind a reverse proxy `req.ip` is the proxy connection, not
-		// a forwarded client — real prod traffic never resolves to loopback here. If
-		// `trustProxy` is ever enabled, revisit this so prod can't appear loopback.
-		allowList:
-			process.env.NODE_ENV === "production" ? [] : ["127.0.0.1", "::1"],
+	await registerRateLimits(server, {
+		isProduction: process.env.NODE_ENV === "production",
 	});
 
 	const configuredCorsOrigins = process.env.CORS_ORIGIN?.split(",")

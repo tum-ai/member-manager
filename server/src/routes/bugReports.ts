@@ -8,6 +8,7 @@ import {
 	uploadBugReportImage,
 } from "../lib/bugReportImages.js";
 import { createBugReportIssue } from "../lib/githubIssues.js";
+import { EXPENSIVE_ROUTE_RATE_LIMIT } from "../lib/rateLimits.js";
 import { notifyBugReport } from "../lib/slackNotifier.js";
 import { authenticate } from "../middleware/auth.js";
 import type { AuthenticatedRequest } from "../types/index.js";
@@ -32,7 +33,10 @@ function firstHeaderValue(value: string | string[] | undefined): string {
 export async function bugReportRoutes(server: FastifyInstance) {
 	server.post(
 		"/bug-reports",
-		{ preHandler: authenticate },
+		{
+			preHandler: authenticate,
+			config: { rateLimit: EXPENSIVE_ROUTE_RATE_LIMIT },
+		},
 		async (request, reply) => {
 			const user = (request as AuthenticatedRequest).user;
 			const parsed = BugReportSchema.parse(request.body);

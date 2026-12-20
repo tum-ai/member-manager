@@ -46,6 +46,7 @@ import {
 	ValidationError,
 } from "../../lib/errors.js";
 import { revokeOpenSignDocument } from "../../lib/openSign.js";
+import { PUBLIC_TOKEN_RATE_LIMIT } from "../../lib/rateLimits.js";
 import { getSupabase } from "../../lib/supabase.js";
 import { authenticate, requireContractsAdmin } from "../../middleware/auth.js";
 import type { AuthenticatedRequest } from "../../types/index.js";
@@ -448,6 +449,7 @@ export async function contractDocxRoutes(server: FastifyInstance) {
 
 	server.get<{ Params: { token: string } }>(
 		"/contracts/sign/:token/pdf",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const { data, error } = await getSupabase()
 				.from("contract_submissions")
@@ -475,6 +477,7 @@ export async function contractDocxRoutes(server: FastifyInstance) {
 
 	server.get<{ Params: { token: string } }>(
 		"/contracts/board-sign/:token/pdf",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const { data, error } = await getSupabase()
 				.from("contract_submissions")
