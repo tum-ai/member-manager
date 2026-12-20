@@ -37,6 +37,10 @@ const correctedRequest = {
 	submission_type: "reimbursement",
 	payment_iban: "DE89370400440532013000",
 	payment_bic: "COBADEFFXXX",
+	receipt_amount: null,
+	receipt_currency: null,
+	fx_rate: null,
+	fx_rate_date: null,
 };
 
 function findRequest(id = MOCK_REIMBURSEMENT_OLDER_ID) {

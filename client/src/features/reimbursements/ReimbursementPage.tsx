@@ -33,6 +33,8 @@ export default function ReimbursementPage({
 		canSubmitVivid,
 		showDepartmentWarning,
 		sortedRequests,
+		fxHint,
+		isFetchingFx,
 		setField,
 		handleSubmissionTypeChange,
 		handleReceiptChange,
@@ -68,6 +70,8 @@ export default function ReimbursementPage({
 						isSubmitDisabled={isSubmitDisabled}
 						canSubmitVivid={canSubmitVivid}
 						showDepartmentWarning={showDepartmentWarning}
+						fxHint={fxHint}
+						isFetchingFx={isFetchingFx}
 						onDraggingChange={setIsDraggingReceipt}
 						onReceiptDrop={handleReceiptDrop}
 						onReceiptChange={handleReceiptChange}

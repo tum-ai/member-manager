@@ -177,6 +177,58 @@ test("notifyFinanceOfReimbursementRequest DMs only opted-in eligible reviewers",
 	);
 });
 
+test("includes the receipt amount beside euros for a foreign-currency request", async () => {
+	resetMockDatabase();
+	setSupabaseClient(createMockSupabaseClient());
+	process.env.SLACK_BOT_TOKEN = "xoxb-test";
+	const adminMember = mockDatabase.members.find(
+		(member) => member.user_id === MOCK_ADMIN_ID,
+	);
+	assert.ok(adminMember);
+	adminMember.reimbursement_slack_notifications_enabled = true;
+
+	const posts: Array<Record<string, unknown>> = [];
+	globalThis.fetch = async (input, init) => {
+		const url = String(input);
+		const body = init?.body?.toString() ?? "";
+		if (url.endsWith("/users.lookupByEmail")) {
+			return new Response(
+				JSON.stringify({ ok: true, user: { id: "U-reviewer" } }),
+				{ status: 200 },
+			);
+		}
+		if (url.endsWith("/conversations.open")) {
+			return new Response(
+				JSON.stringify({ ok: true, channel: { id: "D-reviewer" } }),
+				{ status: 200 },
+			);
+		}
+		if (url.endsWith("/chat.postMessage")) {
+			posts.push(JSON.parse(body) as Record<string, unknown>);
+			return new Response(JSON.stringify({ ok: true }), { status: 200 });
+		}
+		return new Response("not found", { status: 404 });
+	};
+
+	await notifyFinanceOfReimbursementRequest({
+		requestId: "usd-request-1",
+		requesterUserId: "requester-1",
+		requesterEmail: "requester@test.com",
+		submissionType: "reimbursement",
+		department: "Community",
+		amount: 110.54,
+		receiptAmount: 120,
+		receiptCurrency: "USD",
+		reviewUrl: "https://member-manager.test/tools/reimbursement/review",
+	});
+
+	assert.strictEqual(posts.length, 1);
+	assert.match(String(posts[0].text), /110\.54 EUR \(120\.00 USD\)/);
+	const blocks = posts[0].blocks as Array<Record<string, unknown>>;
+	const section = blocks[0] as { text?: { text?: string } };
+	assert.match(String(section.text?.text), /110\.54 EUR \(120\.00 USD\)/);
+});
+
 test("labels Vivid reimbursement notifications for reviewers", async () => {
 	resetMockDatabase();
 	setSupabaseClient(createMockSupabaseClient());

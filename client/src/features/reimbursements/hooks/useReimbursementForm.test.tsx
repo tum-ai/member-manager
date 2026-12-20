@@ -101,6 +101,22 @@ describe("useReimbursementForm", () => {
 		sepaState.isLoading = false;
 		server.use(http.get("/api/reimbursements", () => HttpResponse.json([])));
 		server.use(
+			http.get("/api/reimbursements/exchange-rate", ({ request }) => {
+				const url = new URL(request.url);
+				const currency = url.searchParams.get("currency") ?? "USD";
+				const amount = Number(url.searchParams.get("amount") ?? "0");
+				const rate = 1.0856;
+				return HttpResponse.json({
+					currency,
+					available: true,
+					rate,
+					rate_date: "2026-04-10",
+					suggested_eur:
+						amount > 0 ? Math.round((amount / rate) * 100) / 100 : null,
+				});
+			}),
+		);
+		server.use(
 			http.post("/api/reimbursements/receipt-upload-url", () =>
 				HttpResponse.json({
 					bucket: "reimbursement-receipts",
@@ -289,17 +305,27 @@ describe("useReimbursementForm", () => {
 		expect(result.current.showDepartmentWarning).toBe(true);
 	});
 
-	it("extracts receipt fields and toasts on a successful parse", async () => {
+	const parseReceiptResponse = (overrides: Record<string, unknown>) =>
+		http.post("/api/reimbursements/parse-receipt", () =>
+			HttpResponse.json({
+				amount: null,
+				currency: null,
+				date: null,
+				description: null,
+				payment_iban: null,
+				payment_bic: null,
+				...overrides,
+			}),
+		);
+
+	it("extracts receipt fields but never the amount", async () => {
 		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					amount: 42.5,
-					date: "2026-04-12",
-					description: "Workshop snacks",
-					payment_iban: null,
-					payment_bic: null,
-				}),
-			),
+			parseReceiptResponse({
+				amount: 42.5,
+				currency: "EUR",
+				date: "2026-04-12",
+				description: "Workshop snacks",
+			}),
 		);
 		const { result } = renderHookWithClient(() =>
 			useReimbursementForm("user-123"),
@@ -309,28 +335,50 @@ describe("useReimbursementForm", () => {
 			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
 		});
 
-		await waitFor(() => expect(result.current.values.amount).toBe("42.5"));
+		await waitFor(() =>
+			expect(result.current.values.description).toBe("Workshop snacks"),
+		);
+		expect(result.current.values.amount).toBe("");
 		expect(result.current.values.date).toBe("2026-04-12");
-		expect(result.current.values.description).toBe("Workshop snacks");
 		expect(result.current.values.receipt?.fileName).toBe("receipt.pdf");
 		expect(showToast).toHaveBeenCalledWith(
-			"Receipt details extracted. Please review and correct them.",
+			"Receipt details extracted. Please review them and enter the amount.",
 			"success",
 		);
 	});
 
-	it("keeps the amount empty and warns for a receipt in a foreign currency", async () => {
+	it("keeps an amount the member typed when a receipt is parsed", async () => {
 		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					amount: 30,
-					currency: "USD",
-					date: "2026-04-12",
-					description: "Conference ticket",
-					payment_iban: null,
-					payment_bic: null,
-				}),
-			),
+			parseReceiptResponse({
+				amount: 30,
+				currency: "EUR",
+				description: "Snacks",
+			}),
+		);
+		const { result } = renderHookWithClient(() =>
+			useReimbursementForm("user-123"),
+		);
+		act(() => {
+			result.current.setField("amount", "27.80");
+		});
+
+		await act(async () => {
+			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
+		});
+		await waitFor(() =>
+			expect(result.current.values.description).toBe("Snacks"),
+		);
+		expect(result.current.values.amount).toBe("27.80");
+	});
+
+	it("selects a foreign receipt currency but leaves both amounts empty", async () => {
+		server.use(
+			parseReceiptResponse({
+				amount: 30,
+				currency: "USD",
+				date: "2026-04-12",
+				description: "Conference ticket",
+			}),
 		);
 		const { result } = renderHookWithClient(() =>
 			useReimbursementForm("user-123"),
@@ -343,59 +391,45 @@ describe("useReimbursementForm", () => {
 		await waitFor(() =>
 			expect(result.current.values.description).toBe("Conference ticket"),
 		);
+		expect(result.current.values.currency).toBe("USD");
 		expect(result.current.values.amount).toBe("");
+		expect(result.current.values.amountEur).toBe("");
 		expect(showToast).toHaveBeenCalledWith(
-			expect.stringContaining("USD"),
+			expect.stringContaining("enter the amount yourself"),
 			"warning",
 		);
 	});
 
-	it("clears an amount a replaced receipt prefilled when the new one has none in EUR", async () => {
-		const responses = [
-			{ amount: 42.5, currency: "EUR", description: "Snacks" },
-			{ amount: 30, currency: "USD", description: "Conference ticket" },
-		];
+	it("drops the euro amount entered for the old currency when a receipt changes it", async () => {
 		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					date: null,
-					payment_iban: null,
-					payment_bic: null,
-					...responses.shift(),
-				}),
-			),
+			parseReceiptResponse({ currency: "EUR", description: "Snacks" }),
 		);
 		const { result } = renderHookWithClient(() =>
 			useReimbursementForm("user-123"),
 		);
-
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
+		act(() => {
+			result.current.setField("currency", "USD");
 		});
-		await waitFor(() => expect(result.current.values.amount).toBe("42.5"));
+		act(() => {
+			result.current.setField("amountEur", "100");
+		});
 
 		await act(async () => {
 			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
 		});
 		await waitFor(() =>
-			expect(result.current.values.description).toBe("Conference ticket"),
+			expect(result.current.values.description).toBe("Snacks"),
 		);
-		expect(result.current.values.amount).toBe("");
+		expect(result.current.values.currency).toBe("EUR");
+		expect(result.current.values.amountEur).toBe("");
 	});
 
 	it("warns instead of the success toast when the receipt's currency is unrecognized", async () => {
 		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					amount: null,
-					currency: null,
-					currency_unrecognized: true,
-					date: null,
-					description: "Conference ticket",
-					payment_iban: null,
-					payment_bic: null,
-				}),
-			),
+			parseReceiptResponse({
+				currency_unrecognized: true,
+				description: "Conference ticket",
+			}),
 		);
 		const { result } = renderHookWithClient(() =>
 			useReimbursementForm("user-123"),
@@ -414,44 +448,6 @@ describe("useReimbursementForm", () => {
 			"warning",
 		);
 		expect(showToast).not.toHaveBeenCalledWith(expect.anything(), "success");
-	});
-
-	it("clears an amount a replaced receipt prefilled when extraction fails for the new one", async () => {
-		let parseCalls = 0;
-		server.use(
-			http.post("/api/reimbursements/parse-receipt", () => {
-				parseCalls += 1;
-				return parseCalls === 1
-					? HttpResponse.json({
-							amount: 42.5,
-							currency: "EUR",
-							date: null,
-							description: "Snacks",
-							payment_iban: null,
-							payment_bic: null,
-						})
-					: HttpResponse.json({ message: "parse failed" }, { status: 500 });
-			}),
-		);
-		const { result } = renderHookWithClient(() =>
-			useReimbursementForm("user-123"),
-		);
-
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
-		});
-		await waitFor(() => expect(result.current.values.amount).toBe("42.5"));
-
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
-		});
-		await waitFor(() =>
-			expect(showToast).toHaveBeenCalledWith(
-				expect.stringContaining("automatic extraction failed"),
-				"warning",
-			),
-		);
-		expect(result.current.values.amount).toBe("");
 	});
 
 	it("keeps an amount the member typed when extraction fails", async () => {
@@ -479,69 +475,115 @@ describe("useReimbursementForm", () => {
 		expect(result.current.values.amount).toBe("27.80");
 	});
 
-	it("keeps a prefilled amount the member retyped when a foreign-currency receipt replaces it", async () => {
-		const responses = [
-			{ amount: 42.5, currency: "EUR", description: "Snacks" },
-			{ amount: 30, currency: "USD", description: "Conference ticket" },
-		];
-		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					date: null,
-					payment_iban: null,
-					payment_bic: null,
-					...responses.shift(),
+	describe("euro amount of a foreign-currency request", () => {
+		it("suggests the ECB amount for an invoice", async () => {
+			const { result } = renderHookWithClient(() =>
+				useReimbursementForm("user-123"),
+			);
+
+			act(() => {
+				result.current.handleSubmissionTypeChange("invoice");
+				result.current.setField("currency", "USD");
+				result.current.setField("amount", "120");
+				result.current.setField("date", "2026-04-12");
+			});
+
+			await waitFor(() =>
+				expect(result.current.values.amountEur).toBe("110.54"),
+			);
+			expect(result.current.fxHint).toMatch(/1 EUR = 1\.0856 USD/);
+		});
+
+		it("does not overwrite a member-edited euro amount when the rate refreshes", async () => {
+			const { result } = renderHookWithClient(() =>
+				useReimbursementForm("user-123"),
+			);
+
+			act(() => {
+				result.current.handleSubmissionTypeChange("invoice");
+				result.current.setField("currency", "USD");
+				result.current.setField("amount", "120");
+				result.current.setField("date", "2026-04-12");
+			});
+			await waitFor(() =>
+				expect(result.current.values.amountEur).toBe("110.54"),
+			);
+
+			act(() => {
+				result.current.setField("amountEur", "115");
+			});
+			act(() => {
+				result.current.setField("amount", "130");
+			});
+			await waitFor(() =>
+				expect(result.current.fxHint).toMatch(/1 EUR = 1\.0856 USD/),
+			);
+			expect(result.current.values.amountEur).toBe("115");
+		});
+
+		it.each([
+			"reimbursement",
+			"vivid_reimbursement",
+		] as const)("leaves the euro amount empty for %s and skips the rate lookup", async (submissionType) => {
+			let lookups = 0;
+			server.use(
+				http.get("/api/reimbursements/exchange-rate", () => {
+					lookups += 1;
+					return HttpResponse.json({});
 				}),
-			),
-		);
-		const { result } = renderHookWithClient(() =>
-			useReimbursementForm("user-123"),
-		);
+			);
+			const { result } = renderHookWithClient(() =>
+				useReimbursementForm("user-123"),
+			);
 
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
-		});
-		await waitFor(() => expect(result.current.values.amount).toBe("42.5"));
-		act(() => {
-			result.current.setField("amount", "42.5");
-		});
+			act(() => {
+				result.current.handleSubmissionTypeChange(submissionType);
+				result.current.setField("currency", "USD");
+				result.current.setField("amount", "120");
+				result.current.setField("date", "2026-04-12");
+			});
+			// Give an (unwanted) lookup the time it would need to land.
+			await new Promise((resolve) => setTimeout(resolve, 50));
 
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
-		});
-		await waitFor(() =>
-			expect(result.current.values.description).toBe("Conference ticket"),
-		);
-		expect(result.current.values.amount).toBe("42.5");
-	});
-
-	it("keeps an amount the member typed when a foreign-currency receipt arrives", async () => {
-		server.use(
-			http.post("/api/reimbursements/parse-receipt", () =>
-				HttpResponse.json({
-					amount: 30,
-					currency: "USD",
-					date: null,
-					description: "Conference ticket",
-					payment_iban: null,
-					payment_bic: null,
-				}),
-			),
-		);
-		const { result } = renderHookWithClient(() =>
-			useReimbursementForm("user-123"),
-		);
-		act(() => {
-			result.current.setField("amount", "27.80");
+			expect(lookups).toBe(0);
+			expect(result.current.values.amountEur).toBe("");
+			expect(result.current.fxHint).toBeNull();
 		});
 
-		await act(async () => {
-			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
+		it("drops the ECB estimate when switching an invoice to a reimbursement", async () => {
+			const { result } = renderHookWithClient(() =>
+				useReimbursementForm("user-123"),
+			);
+			act(() => {
+				result.current.handleSubmissionTypeChange("invoice");
+				result.current.setField("currency", "USD");
+				result.current.setField("amount", "120");
+				result.current.setField("date", "2026-04-12");
+			});
+			await waitFor(() =>
+				expect(result.current.values.amountEur).toBe("110.54"),
+			);
+
+			act(() => result.current.handleSubmissionTypeChange("reimbursement"));
+
+			expect(result.current.values.amountEur).toBe("");
 		});
-		await waitFor(() =>
-			expect(result.current.values.description).toBe("Conference ticket"),
-		);
-		expect(result.current.values.amount).toBe("27.80");
+
+		it("keeps a typed euro amount when switching type", async () => {
+			const { result } = renderHookWithClient(() =>
+				useReimbursementForm("user-123"),
+			);
+			act(() => {
+				result.current.setField("currency", "USD");
+			});
+			act(() => {
+				result.current.setField("amountEur", "99.10");
+			});
+
+			act(() => result.current.handleSubmissionTypeChange("invoice"));
+
+			expect(result.current.values.amountEur).toBe("99.10");
+		});
 	});
 
 	it("does not apply parsed bank details while a Vivid draft is active", async () => {
@@ -566,7 +608,9 @@ describe("useReimbursementForm", () => {
 			await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
 		});
 
-		await waitFor(() => expect(result.current.values.amount).toBe("42.5"));
+		await waitFor(() =>
+			expect(result.current.values.description).toBe("Virtual card purchase"),
+		);
 		expect(result.current.values.paymentIban).toBe("");
 		expect(result.current.values.paymentBic).toBe("");
 
@@ -628,7 +672,6 @@ describe("useReimbursementForm", () => {
 				expect(result.current.values.paymentIban).toBe(VENDOR_IBAN),
 			);
 			expect(result.current.values.paymentBic).toBe(VENDOR_BIC);
-			expect(result.current.values.amount).toBe("180");
 			expect(result.current.values.description).toBe("Venue rental");
 		});
 
@@ -646,7 +689,9 @@ describe("useReimbursementForm", () => {
 			await act(async () => {
 				await result.current.handleReceiptDrop(dropEvent(pdfReceipt));
 			});
-			await waitFor(() => expect(result.current.values.amount).toBe("180"));
+			await waitFor(() =>
+				expect(result.current.values.description).toBe("Venue rental"),
+			);
 			expect(result.current.values.submissionType).toBe("reimbursement");
 			expect(result.current.values.paymentIban).toBe(PROFILE_IBAN);
 			expect(result.current.values.paymentBic).toBe(PROFILE_BIC);
@@ -709,7 +754,9 @@ describe("useReimbursementForm", () => {
 				gate.resolve();
 			});
 
-			await waitFor(() => expect(result.current.values.amount).toBe("180"));
+			await waitFor(() =>
+				expect(result.current.values.description).toBe("Venue rental"),
+			);
 			expect(result.current.values.paymentIban).toBe(PROFILE_IBAN);
 			expect(result.current.values.paymentBic).toBe(PROFILE_BIC);
 

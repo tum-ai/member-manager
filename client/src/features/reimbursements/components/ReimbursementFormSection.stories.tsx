@@ -70,6 +70,58 @@ export const EligibleMember: Story = {
 	},
 };
 
+const foreignValues: FormValues = {
+	...defaultValues,
+	currency: "USD",
+	amount: "120",
+	date: "2026-04-11",
+	description: "US conference hotel",
+	department: "Community",
+	paymentIban: "DE89370400440532013000",
+	paymentBic: "COBADEFFXXX",
+};
+
+// A receipt in another currency: the member types what the bank charged and
+// is told to merge invoice and transaction screenshot into one PDF.
+export const ForeignCurrencyReimbursement: Story = {
+	args: { values: { ...foreignValues, submissionType: "reimbursement" } },
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByLabelText(/amount charged in eur/i)).toHaveValue(
+			null,
+		);
+		await expect(canvas.getByText(/one merged document/i)).toBeVisible();
+	},
+};
+
+// An invoice starts from the ECB estimate, which the member may overwrite.
+export const ForeignCurrencyInvoice: Story = {
+	args: {
+		values: {
+			...foreignValues,
+			submissionType: "invoice",
+			amountEur: "110.54",
+		},
+		fxHint:
+			"ECB rate on 2026-04-10: 1 EUR = 1.0856 USD. Use your bank-statement euros if they differ.",
+	},
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByLabelText(/^amount in eur/i)).toHaveValue(110.54);
+		await expect(canvas.getByText(/1 EUR = 1.0856 USD/)).toBeVisible();
+		await expect(canvas.queryByText(/merge it with the invoice/i)).toBeNull();
+	},
+};
+
+// Vivid takes the amount from the Vivid app, not from an exchange rate.
+export const ForeignCurrencyVivid: Story = {
+	args: { values: { ...foreignValues, submissionType: "vivid_reimbursement" } },
+	play: async ({ canvasElement }) => {
+		const canvas = within(canvasElement);
+		await expect(canvas.getByText(/vivid app shows/i)).toBeVisible();
+	},
+};
+
 const rejectedRequest: ReimbursementRequest = {
 	id: "req-rejected",
 	user_id: "member-1",
@@ -95,6 +147,8 @@ export const EditingRejectedRequest: Story = {
 		values: {
 			submissionType: "invoice",
 			amount: "128.9",
+			currency: "EUR",
+			amountEur: "",
 			date: "2026-06-03",
 			description: "Makeathon prototype materials",
 			department: "Makeathon",

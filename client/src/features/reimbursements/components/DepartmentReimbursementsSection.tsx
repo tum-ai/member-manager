@@ -12,8 +12,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonRegion } from "@/components/ui/skeleton-blocks";
 import {
-	formatAmount,
 	formatDate,
+	formatReimbursementAmount,
 	getErrorMessage,
 	getRequestTypeLabel,
 	getStatusLabel,
@@ -162,7 +162,7 @@ export function DepartmentReimbursementsSection({
 									</div>
 								</div>
 								<p className="font-bold whitespace-nowrap">
-									{formatAmount(request.amount)}
+									{formatReimbursementAmount(request)}
 								</p>
 							</li>
 						))}

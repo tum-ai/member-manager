@@ -32,6 +32,10 @@ export interface ReimbursementSlackNotification {
 	submissionType: string;
 	department: string;
 	amount: number;
+	/** Amount printed on the receipt; omitted for euro requests. */
+	receiptAmount?: number | null;
+	/** ISO 4217 code of `receiptAmount`; omitted for euro requests. */
+	receiptCurrency?: string | null;
 	reviewUrl?: string;
 	/** Set when the requester fixed and resubmitted a rejected request. */
 	resubmission?: {
@@ -46,6 +50,8 @@ export interface ReimbursementStatusSlackNotification {
 	requesterEmail: string;
 	submissionType: string;
 	amount: number;
+	receiptAmount?: number | null;
+	receiptCurrency?: string | null;
 	statusType: "approval" | "payment";
 	statusValue: "approved" | "not_approved" | "paid";
 	rejectionReason?: string;
@@ -446,6 +452,22 @@ function getReimbursementRequestContent(
 	};
 }
 
+function formatSlackAmountLine(payload: {
+	amount: number;
+	receiptAmount?: number | null;
+	receiptCurrency?: string | null;
+}): string {
+	const eur = `${payload.amount.toFixed(2)} EUR`;
+	if (
+		payload.receiptAmount !== null &&
+		payload.receiptAmount !== undefined &&
+		payload.receiptCurrency
+	) {
+		return `${eur} (${payload.receiptAmount.toFixed(2)} ${payload.receiptCurrency})`;
+	}
+	return eur;
+}
+
 function buildReimbursementMessage(
 	payload: ReimbursementSlackNotification,
 ): string {
@@ -462,7 +484,7 @@ function buildReimbursementMessage(
 			: []),
 		`Requester: ${payload.requesterEmail}`,
 		`Department: ${department}`,
-		`Amount: ${payload.amount.toFixed(2)} EUR`,
+		`Amount: ${formatSlackAmountLine(payload)}`,
 		`Request ID: ${payload.requestId}`,
 		reviewLine,
 	].join("\n");
@@ -489,7 +511,7 @@ function buildReimbursementBlocks(
 			type: "section",
 			text: {
 				type: "mrkdwn",
-				text: `*${headline}*\n${payload.amount.toFixed(2)} EUR · ${department}${
+				text: `*${headline}*\n${formatSlackAmountLine(payload)} · ${department}${
 					previousRejectionReason
 						? `\n*Previously rejected:* ${previousRejectionReason}`
 						: ""
@@ -570,7 +592,7 @@ function getReimbursementStatusContent(
 	payload: ReimbursementStatusSlackNotification,
 ): ReimbursementStatusContent {
 	const requestLabel = getSlackReimbursementTypeLabel(payload.submissionType);
-	const amount = `${payload.amount.toFixed(2)} EUR`;
+	const amount = formatSlackAmountLine(payload);
 
 	if (payload.statusType === "payment") {
 		return {
