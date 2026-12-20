@@ -681,7 +681,7 @@ function getBugReportSlackChannelId(): string {
 	);
 }
 
-function sanitizeSlackUserText(value: string, maxLength = 1800): string {
+export function sanitizeSlackUserText(value: string, maxLength = 1800): string {
 	const trimmed = value.trim();
 	const truncated =
 		trimmed.length > maxLength

@@ -124,7 +124,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UREQUESTER" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [{ action_id: "open_reimbursement_tool" }],
 			},
 			"test-secret",
@@ -156,7 +156,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UREVIEWER" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [{ action_id: "open_reimbursement_review" }],
 			},
 			"test-secret",
@@ -211,7 +211,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -233,7 +233,7 @@ describe("Slack interaction routes", async () => {
 				{
 					type: "block_actions",
 					user: { id: "UADMIN" },
-					response_url: "https://hooks.slack.test/response",
+					response_url: "https://hooks.slack.com/response",
 					actions: [
 						{
 							action_id: "reimbursement_approve",
@@ -295,7 +295,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -315,7 +315,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UADMIN" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [
 					{
 						action_id: "reimbursement_approve",
@@ -363,7 +363,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -383,7 +383,7 @@ describe("Slack interaction routes", async () => {
 				{
 					type: "block_actions",
 					user: { id: "UADMIN" },
-					response_url: "https://hooks.slack.test/response",
+					response_url: "https://hooks.slack.com/response",
 					actions: [{ action_id: "reimbursement_approve", value }],
 				},
 				"test-secret",
@@ -426,7 +426,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -449,7 +449,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UADMIN" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [
 					{
 						action_id: "reimbursement_approve_sync_bb",
@@ -494,7 +494,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -538,7 +538,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UADMIN" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [
 					{
 						action_id: "reimbursement_approve_sync_bb",
@@ -580,7 +580,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -601,7 +601,7 @@ describe("Slack interaction routes", async () => {
 			{
 				type: "block_actions",
 				user: { id: "UADMIN" },
-				response_url: "https://hooks.slack.test/response",
+				response_url: "https://hooks.slack.com/response",
 				actions: [
 					{
 						action_id: "tumai_day_rsvp_yes",
@@ -637,7 +637,7 @@ describe("Slack interaction routes", async () => {
 		const delayedMessages: string[] = [];
 		globalThis.fetch = (async (input, init) => {
 			const url = String(input);
-			if (url === "https://hooks.slack.test/response") {
+			if (url === "https://hooks.slack.com/response") {
 				delayedMessages.push(
 					String(JSON.parse(String(init?.body ?? "{}") || "{}").text ?? ""),
 				);
@@ -662,7 +662,7 @@ describe("Slack interaction routes", async () => {
 					callback_id: "tumai_day_rsvp_reason_modal",
 					private_metadata: JSON.stringify({
 						tumai_day_id: "tumai-day-1",
-						response_url: "https://hooks.slack.test/response",
+						response_url: "https://hooks.slack.com/response",
 					}),
 					state: {
 						values: {
@@ -689,5 +689,106 @@ describe("Slack interaction routes", async () => {
 		assert.strictEqual(row?.status, "no");
 		assert.strictEqual(row?.reason, "exams");
 		assert.match(delayedMessages.at(-1) ?? "", /No/);
+	});
+
+	function modalSubmission(privateMetadata: string, reason = "exams") {
+		return signedSlackPayload(
+			{
+				type: "view_submission",
+				user: { id: "UADMIN" },
+				view: {
+					callback_id: "tumai_day_rsvp_reason_modal",
+					private_metadata: privateMetadata,
+					state: {
+						values: { reason_block: { reason_input: { value: reason } } },
+					},
+				},
+			},
+			"test-secret",
+		);
+	}
+
+	async function postModal(signed: ReturnType<typeof signedSlackPayload>) {
+		return app.inject({
+			method: "POST",
+			url: "/api/slack/interactions",
+			headers: signed.headers,
+			payload: signed.body,
+		});
+	}
+
+	test("answers 400 for malformed modal metadata", async () => {
+		resetDatabase();
+		process.env.SLACK_SIGNING_SECRET = "test-secret";
+		const response = await postModal(modalSubmission("{not json"));
+		assert.strictEqual(response.statusCode, 400);
+	});
+
+	test("escapes the RSVP reason in the confirmation message", async () => {
+		resetDatabase();
+		process.env.SLACK_SIGNING_SECRET = "test-secret";
+		process.env.SLACK_BOT_TOKEN = "xoxb-test";
+		const delayedMessages: string[] = [];
+		globalThis.fetch = (async (input, init) => {
+			if (String(input) === "https://hooks.slack.com/response") {
+				delayedMessages.push(
+					String(JSON.parse(String(init?.body ?? "{}")).text ?? ""),
+				);
+				return new Response("ok");
+			}
+			return new Response(
+				JSON.stringify({
+					ok: true,
+					user: { profile: { email: "admin@test.com" } },
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
+		}) as typeof fetch;
+
+		const response = await postModal(
+			modalSubmission(
+				JSON.stringify({
+					tumai_day_id: "tumai-day-1",
+					response_url: "https://hooks.slack.com/response",
+				}),
+				"<!channel> <https://evil.example|click>",
+			),
+		);
+
+		assert.strictEqual(response.statusCode, 200);
+		const message = delayedMessages.at(-1) ?? "";
+		assert.ok(!message.includes("<!channel>"));
+		assert.ok(!message.includes("<https://evil.example"));
+		assert.match(message, /&lt;/);
+	});
+
+	test("never posts to a response_url outside hooks.slack.com", async () => {
+		resetDatabase();
+		process.env.SLACK_SIGNING_SECRET = "test-secret";
+		process.env.SLACK_BOT_TOKEN = "xoxb-test";
+		const posted: string[] = [];
+		globalThis.fetch = (async (input) => {
+			const url = String(input);
+			if (!url.startsWith("https://slack.com/api/")) posted.push(url);
+			return new Response(
+				JSON.stringify({
+					ok: true,
+					user: { profile: { email: "admin@test.com" } },
+				}),
+				{ status: 200, headers: { "content-type": "application/json" } },
+			);
+		}) as typeof fetch;
+
+		const response = await postModal(
+			modalSubmission(
+				JSON.stringify({
+					tumai_day_id: "tumai-day-1",
+					response_url: "https://attacker.example/steal",
+				}),
+			),
+		);
+
+		assert.strictEqual(response.statusCode, 200);
+		assert.deepStrictEqual(posted, []);
 	});
 });

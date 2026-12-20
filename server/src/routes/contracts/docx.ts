@@ -46,6 +46,7 @@ import {
 	ValidationError,
 } from "../../lib/errors.js";
 import { revokeOpenSignDocument } from "../../lib/openSign.js";
+import { matchesBearerSecret } from "../../lib/secretCompare.js";
 import { getSupabase } from "../../lib/supabase.js";
 import { authenticate, requireContractsAdmin } from "../../middleware/auth.js";
 import type { AuthenticatedRequest } from "../../types/index.js";
@@ -81,8 +82,7 @@ async function fetchSubmission(id: string): Promise<Record<string, unknown>> {
 }
 
 function requireCronSecret(authorization: string | undefined): void {
-	const secret = process.env.CRON_SECRET?.trim();
-	if (!secret || authorization !== `Bearer ${secret}`) {
+	if (!matchesBearerSecret(authorization, process.env.CRON_SECRET)) {
 		throw new UnauthorizedError("Invalid cron authorization");
 	}
 }

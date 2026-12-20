@@ -18,6 +18,7 @@ import {
 	inspectBearerToken,
 	OAUTH_CLIENT_TOKEN_ERROR,
 } from "../lib/oauthClientTokens.js";
+import { matchesBearerSecret } from "../lib/secretCompare.js";
 import {
 	getSlackTeamIds,
 	isAllowedWorkspaceUser,
@@ -289,10 +290,9 @@ export async function requireCronOrTumaiDaysManager(
 	request: FastifyRequest,
 	reply: FastifyReply,
 ) {
-	const authHeader = request.headers.authorization;
-	const cronSecret = process.env.CRON_SECRET;
-
-	if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+	if (
+		matchesBearerSecret(request.headers.authorization, process.env.CRON_SECRET)
+	) {
 		return;
 	}
 
