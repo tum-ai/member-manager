@@ -7,6 +7,7 @@ import {
 	resetSlackNotifier,
 	setReimbursementStatusSlackNotifier,
 } from "../../src/lib/slackNotifier.js";
+import { verifySlackSignature } from "../../src/routes/slackInteractions.js";
 import { closeTestApp, getTestApp, resetDatabase } from "../helpers.js";
 import {
 	MOCK_ADMIN_ID,
@@ -108,6 +109,46 @@ describe("Slack interaction routes", async () => {
 		});
 
 		assert.strictEqual(response.statusCode, 401);
+	});
+
+	test("does not log signatures or secret details when verification fails", () => {
+		process.env.SLACK_SIGNING_SECRET = "test-secret-value";
+		const logged: unknown[] = [];
+		const log = {
+			warn: (...args: unknown[]) => {
+				logged.push(args);
+			},
+		};
+		const timestamp = String(Math.floor(Date.now() / 1000));
+		const rawBody = "payload=%7B%7D";
+		const expected = `v0=${createHmac("sha256", "test-secret-value")
+			.update(`v0:${timestamp}:${rawBody}`)
+			.digest("hex")}`;
+		const cases: Array<Record<string, string>> = [
+			{ "x-slack-request-timestamp": timestamp, "x-slack-signature": "v0=bad" },
+			{ "x-slack-request-timestamp": timestamp },
+			{
+				"x-slack-request-timestamp": String(Number(timestamp) - 3600),
+				"x-slack-signature": "v0=bad",
+			},
+		];
+
+		for (const headers of cases) {
+			const ok = verifySlackSignature(
+				{ headers, log } as unknown as Parameters<
+					typeof verifySlackSignature
+				>[0],
+				rawBody,
+			);
+			assert.strictEqual(ok, false);
+		}
+
+		const output = JSON.stringify(logged);
+		assert.strictEqual(logged.length, 3);
+		assert.ok(!output.includes(expected));
+		assert.ok(!output.includes("v0=bad"));
+		assert.ok(!output.includes("secretLength"));
+		assert.ok(!output.includes("expectedSignature"));
 	});
 
 	test("acknowledges the requester status link button without replying", async () => {

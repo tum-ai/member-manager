@@ -51,8 +51,11 @@ function safeCompare(left: string, right: string): boolean {
 	);
 }
 
-function verifySlackSignature(
-	request: FastifyRequest,
+// Failure logs carry only the reason and the clock skew. The expected
+// signature, the received one and the secret length stay out of the logs: a
+// reader of the logs could otherwise replay the expected value for a forged body.
+export function verifySlackSignature(
+	request: Pick<FastifyRequest, "headers" | "log">,
 	rawBody: string,
 ): boolean {
 	const signingSecret = process.env.SLACK_SIGNING_SECRET?.trim();
@@ -69,7 +72,7 @@ function verifySlackSignature(
 
 	if (!timestampSeconds || !signature) {
 		request.log.warn(
-			{ timestamp, signature },
+			{ reason: "missing_headers" },
 			"Slack signature verification failed: missing timestamp or signature headers",
 		);
 		return false;
@@ -77,7 +80,7 @@ function verifySlackSignature(
 	const timeDiff = Math.abs(Date.now() / 1000 - timestampSeconds);
 	if (timeDiff > SLACK_MAX_REQUEST_AGE_SECONDS) {
 		request.log.warn(
-			{ timeDiff, timestampSeconds, now: Date.now() / 1000 },
+			{ reason: "stale_timestamp", timeDiff },
 			"Slack signature verification failed: timestamp is too old",
 		);
 		return false;
@@ -94,12 +97,7 @@ function verifySlackSignature(
 	const matches = safeCompare(expected, signature);
 	if (!matches) {
 		request.log.warn(
-			{
-				expectedSignature: expected,
-				receivedSignature: signature,
-				baseStringLength: baseString.length,
-				secretLength: signingSecret.length,
-			},
+			{ reason: "signature_mismatch" },
 			"Slack signature verification failed: signature mismatch",
 		);
 	}
