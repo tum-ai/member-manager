@@ -18,6 +18,7 @@ import {
 	inspectBearerToken,
 	OAUTH_CLIENT_TOKEN_ERROR,
 } from "../lib/oauthClientTokens.js";
+import { enforceUserRateLimit } from "../lib/rateLimits.js";
 import {
 	getSlackTeamIds,
 	isAllowedWorkspaceUser,
@@ -74,6 +75,12 @@ export async function authenticate(
 
 	// Attach user to request
 	(request as AuthenticatedRequest).user = user;
+
+	// Charge the member's own budget, so one heavy or abusive account is
+	// throttled even when it shares an IP with everyone else.
+	if (await enforceUserRateLimit(request, reply)) {
+		return reply;
+	}
 }
 
 export async function requireAdmin(

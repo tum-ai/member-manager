@@ -85,6 +85,10 @@ only run it when asked.
   or `import(variable)` lookups, so those packages are missing from the bundle while dev and CI stay
   green. pdf.js needs `DOMMatrix`, so we install a pure-JS one before it loads, and import its worker
   by literal path (#350). Prefer pure-JS dependencies and test the "package absent" case.
+- **Rate limits** are keyed by `x-vercel-forwarded-for` (`lib/rateLimits.ts`), because `request.ip` is
+  Vercel's proxy. `authenticate` also charges a per-member budget. Counters are per function instance.
+  Public token routes use `PUBLIC_TOKEN_RATE_LIMIT`; routes that call paid or slow third parties use
+  `EXPENSIVE_ROUTE_RATE_LIMIT`. Never exempt a route with `rateLimit: false`.
 - **4.5 MB body cap** on function requests and responses. Files go straight to Supabase Storage via a
   server-minted signed upload URL; only `{storage_path, filename}` crosses `/api/*`, and downloads
   redirect to a short-lived signed URL (`lib/reimbursementReceipts.ts`, #326).

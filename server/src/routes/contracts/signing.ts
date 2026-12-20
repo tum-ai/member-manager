@@ -35,6 +35,7 @@ import {
 	getMemberDisplayName,
 	recordAndNotifyTransition,
 } from "../../lib/contracts/contractWorkflow.js";
+import { PUBLIC_TOKEN_RATE_LIMIT } from "../../lib/rateLimits.js";
 import { getSupabase } from "../../lib/supabase.js";
 import {
 	authenticate,
@@ -202,6 +203,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 
 	server.get<{ Params: { token: string } }>(
 		"/contracts/sign/:token",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const { data, error } = await getSupabase()
 				.from("contract_submissions")
@@ -261,6 +263,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 
 	server.get<{ Params: { token: string } }>(
 		"/contracts/board-sign/:token",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const { data, error } = await getSupabase()
 				.from("contract_submissions")
@@ -318,6 +321,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 
 	server.post<{ Params: { token: string } }>(
 		"/contracts/board-sign/:token",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const body = SignBodySchema.parse(request.body);
 
@@ -417,6 +421,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 
 	server.post<{ Params: { token: string } }>(
 		"/contracts/sign/:token/comment",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const body = CommentBodySchema.parse(request.body);
 
@@ -507,6 +512,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 	// State machine for signing: approved → (generate token) → sent_to_partner → (partner signs) → partner_signed
 	server.post<{ Params: { token: string } }>(
 		"/contracts/sign/:token",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const body = SignBodySchema.parse(request.body);
 
@@ -734,6 +740,7 @@ export async function contractSigningRoutes(server: FastifyInstance) {
 
 	server.get<{ Params: { token: string }; Querystring: { download?: string } }>(
 		"/contracts/final/:token/pdf",
+		{ config: { rateLimit: PUBLIC_TOKEN_RATE_LIMIT } },
 		async (request, reply) => {
 			const query = PdfDownloadQuerySchema.parse(request.query);
 			const { data, error } = await getSupabase()
