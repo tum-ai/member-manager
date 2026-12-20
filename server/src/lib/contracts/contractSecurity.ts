@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { ServiceUnavailableError } from "../errors.js";
 
 export function generateSignatureToken(): string {
 	return randomBytes(32).toString("hex");
@@ -17,6 +18,14 @@ export function getAppBaseUrl(request: {
 }): string {
 	const configured = process.env.APP_BASE_URL?.trim();
 	if (configured) return trimTrailingSlashes(configured);
+	// Links in emails must never be built from a client-supplied Origin on the
+	// production deployment. Previews and local runs keep the fallback.
+	if (
+		process.env.NODE_ENV === "production" &&
+		process.env.VERCEL_ENV !== "preview"
+	) {
+		throw new ServiceUnavailableError("APP_BASE_URL is not configured");
+	}
 	const origin =
 		typeof request.headers.origin === "string" ? request.headers.origin : "";
 	if (origin) return trimTrailingSlashes(origin);

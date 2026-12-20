@@ -12,6 +12,7 @@ import {
 	getSlackUserEmailById,
 	REIMBURSEMENT_REVIEW_LINK_ACTION_ID,
 	REIMBURSEMENT_STATUS_LINK_ACTION_ID,
+	sanitizeSlackUserText,
 } from "../lib/slackNotifier.js";
 import { getSupabase } from "../lib/supabase.js";
 import {
@@ -200,12 +201,26 @@ function slackActionErrorMessage(error: unknown): string {
 	return "Slack action failed";
 }
 
+// response_url comes out of the request payload (and, for modals, out of
+// private_metadata), so only Slack's own webhook host is ever posted to.
+function isSlackResponseUrl(value: string): boolean {
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" && url.hostname === "hooks.slack.com";
+	} catch {
+		return false;
+	}
+}
+
 async function postSlackDelayedResponse(
 	responseUrl: string | undefined,
 	text: string,
 ): Promise<void> {
 	if (!responseUrl) {
 		return;
+	}
+	if (!isSlackResponseUrl(responseUrl)) {
+		throw new Error("Slack response_url is not an https Slack webhook URL");
 	}
 
 	const response = await fetchWithTimeout(responseUrl, {
@@ -336,12 +351,15 @@ export async function slackInteractionRoutes(server: FastifyInstance) {
 			const callbackId = payload.view?.callback_id ?? "";
 			if (callbackId === "tumai_day_rsvp_reason_modal") {
 				const rawMetadata = payload.view?.private_metadata;
-				const privateMetadata = rawMetadata
-					? (JSON.parse(rawMetadata) as {
-							tumai_day_id: string;
-							response_url: string;
-						})
-					: null;
+				let privateMetadata: {
+					tumai_day_id: string;
+					response_url: string;
+				} | null = null;
+				try {
+					privateMetadata = rawMetadata ? JSON.parse(rawMetadata) : null;
+				} catch {
+					return reply.status(400).send({ error: "Invalid metadata" });
+				}
 
 				if (!privateMetadata || !slackUserId) {
 					return reply.status(400).send({ error: "Missing metadata" });
@@ -369,7 +387,7 @@ export async function slackInteractionRoutes(server: FastifyInstance) {
 					if (error) throw error;
 
 					const confirmationText = reason
-						? `Thank you! You RSVP'd: *No* (Reason: ${reason}).`
+						? `Thank you! You RSVP'd: *No* (Reason: ${sanitizeSlackUserText(reason, 500)}).`
 						: "Thank you! You RSVP'd: *No*.";
 
 					await postSlackDelayedResponse(
