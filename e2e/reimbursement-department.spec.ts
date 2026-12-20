@@ -44,10 +44,15 @@ test("a member sees a colleague's request for their department as a summary", as
 		requester_name: "Maya Makeathon",
 		is_own: false,
 	});
+	// The foreign amount is shown on purpose; the receipt file is not.
+	const sharedReceiptKeys = new Set(["receipt_amount", "receipt_currency"]);
 	const keys = Object.keys(request ?? {});
-	expect(keys.filter((key) => /iban|bic|receipt|user_id/.test(key))).toEqual(
-		[],
-	);
+	expect(
+		keys.filter(
+			(key) =>
+				/iban|bic|receipt|user_id/.test(key) && !sharedReceiptKeys.has(key),
+		),
+	).toEqual([]);
 });
 
 test("a member of another department does not see that request", async ({
