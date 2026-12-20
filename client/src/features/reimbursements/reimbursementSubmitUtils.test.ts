@@ -1,17 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+	buildAmountPayload,
 	buildEditValues,
 	canResubmitRequest,
 	defaultValues,
 	type FormValues,
 	formatAmount,
 	formatDate,
+	formatFxSuggestionNote,
+	formatReimbursementAmount,
 	getErrorMessage,
+	getForeignCurrencyGuide,
 	getRequestTypeLabel,
 	getStatusLabel,
 	readFileAsBase64,
-	resolveParsedReceiptAmount,
+	resolveParsedReceiptCurrency,
 	sortRequestsByDateDesc,
+	usesEcbSuggestion,
 	validateForm,
 } from "./reimbursementSubmitUtils";
 import type { ReimbursementRequest } from "./reimbursementTypes";
@@ -83,6 +88,8 @@ describe("buildEditValues", () => {
 		expect(values).toEqual({
 			submissionType: "reimbursement",
 			amount: "42.5",
+			currency: "EUR",
+			amountEur: "",
 			date: "2026-04-12",
 			description: "Test",
 			department: "Community",
@@ -346,41 +353,164 @@ it("keeps a pending Vivid expense pending in member history", () => {
 	).toBe("Pending");
 });
 
-describe("resolveParsedReceiptAmount", () => {
-	it("prefills a EUR amount without a notice", () => {
-		expect(
-			resolveParsedReceiptAmount({ amount: 42.5, currency: "EUR" }),
-		).toEqual({ amount: "42.5", notice: null });
-	});
-
-	it("prefills when no currency was found", () => {
-		expect(resolveParsedReceiptAmount({ amount: 12, currency: null })).toEqual({
-			amount: "12",
+describe("resolveParsedReceiptCurrency", () => {
+	it("selects EUR without a notice", () => {
+		expect(resolveParsedReceiptCurrency({ currency: "EUR" })).toEqual({
+			currency: "EUR",
 			notice: null,
 		});
 	});
 
-	it("leaves the amount empty and explains a foreign currency", () => {
-		const result = resolveParsedReceiptAmount({ amount: 30, currency: "USD" });
-		expect(result.amount).toBeNull();
+	it("leaves the currency alone when none was found", () => {
+		expect(resolveParsedReceiptCurrency({ currency: null })).toEqual({
+			currency: null,
+			notice: null,
+		});
+	});
+
+	it("selects a foreign currency and tells the member to enter the amount", () => {
+		const result = resolveParsedReceiptCurrency({ currency: "USD" });
+		expect(result.currency).toBe("USD");
 		expect(result.notice).toMatch(/USD/);
-		expect(result.notice).toMatch(/EUR/);
+		expect(result.notice).toMatch(/enter the amount yourself/);
 	});
 
 	it("warns about a currency the server could not name", () => {
-		const result = resolveParsedReceiptAmount({
-			amount: null,
+		const result = resolveParsedReceiptCurrency({
 			currency: null,
 			currency_unrecognized: true,
 		});
-		expect(result.amount).toBeNull();
+		expect(result.currency).toBeNull();
 		expect(result.notice).toMatch(/currency is unclear/);
-		expect(result.notice).toMatch(/EUR/);
+	});
+});
+
+describe("usesEcbSuggestion", () => {
+	it("is true only for invoices", () => {
+		expect(usesEcbSuggestion("invoice")).toBe(true);
+		expect(usesEcbSuggestion("reimbursement")).toBe(false);
+		expect(usesEcbSuggestion("vivid_reimbursement")).toBe(false);
+	});
+});
+
+describe("getForeignCurrencyGuide", () => {
+	it("tells a reimbursement to enter what the bank charged", () => {
+		const guide = getForeignCurrencyGuide("reimbursement");
+		expect(guide.eurLabel).toBe("Amount charged in EUR");
+		expect(guide.help).toMatch(/bank actually charged/);
 	});
 
-	it("prefills nothing when no amount was found", () => {
+	it("points a Vivid expense to the Vivid app", () => {
+		expect(getForeignCurrencyGuide("vivid_reimbursement").help).toMatch(
+			/Vivid app/,
+		);
+	});
+
+	it("describes the ECB estimate for an invoice", () => {
+		expect(getForeignCurrencyGuide("invoice").help).toMatch(/ECB/);
+	});
+});
+
+describe("foreign-currency form helpers", () => {
+	it("requires an euro payout for a foreign currency", () => {
+		const errors = validateForm({
+			...defaultValues,
+			amount: "120",
+			currency: "USD",
+			amountEur: "",
+			date: "2026-04-12",
+			description: "US trip",
+			department: "Community",
+			paymentIban: "DE89370400440532013000",
+			paymentBic: "COBADEFFXXX",
+			receipt: {
+				fileName: "r.pdf",
+				mimeType: "application/pdf",
+				sizeBytes: 1,
+				storageBucket: "reimbursement-receipts",
+				storagePath: "user/r.pdf",
+			},
+		});
+		expect(errors.amountEur).toBe("Enter the amount in EUR.");
+	});
+
+	it("builds a foreign-currency payload with the euro payout", () => {
 		expect(
-			resolveParsedReceiptAmount({ amount: null, currency: "USD" }),
-		).toEqual({ amount: null, notice: null });
+			buildAmountPayload({
+				...defaultValues,
+				amount: "120",
+				currency: "USD",
+				amountEur: "112.4",
+			}),
+		).toEqual({
+			amount: 112.4,
+			receipt_amount: 120,
+			receipt_currency: "USD",
+		});
+	});
+
+	it("omits receipt fields for a euro request", () => {
+		expect(
+			buildAmountPayload({
+				...defaultValues,
+				amount: "42.5",
+				currency: "EUR",
+			}),
+		).toEqual({ amount: 42.5 });
+	});
+
+	it("restores a foreign request into the edit form", () => {
+		expect(
+			buildEditValues(
+				makeRequest({
+					amount: 112.4,
+					receipt_amount: 120,
+					receipt_currency: "USD",
+					fx_rate: 1.0856,
+					fx_rate_date: "2026-04-11",
+					approval_status: "not_approved",
+					status: "rejected",
+				}),
+			),
+		).toMatchObject({
+			amount: "120",
+			currency: "USD",
+			amountEur: "112.4",
+		});
+	});
+
+	it("formats the receipt amount beside the euro payout", () => {
+		const formatted = formatReimbursementAmount({
+			amount: 112.4,
+			receipt_amount: 120,
+			receipt_currency: "USD",
+		});
+		expect(formatted).toContain("112,40");
+		expect(formatted).toContain("120,00");
+		expect(formatted).toMatch(/\$|USD/);
+	});
+
+	it("notes when the ECB suggestion differs from the payout", () => {
+		const note = formatFxSuggestionNote({
+			amount: 100,
+			receipt_amount: 120,
+			receipt_currency: "USD",
+			fx_rate: 1.0856,
+			fx_rate_date: "2026-04-11",
+		});
+		expect(note).toMatch(/ECB suggested/);
+		expect(note).toMatch(/1\.0856 USD/);
+	});
+
+	it("stays quiet when the payout matches the ECB suggestion", () => {
+		expect(
+			formatFxSuggestionNote({
+				amount: 110.54,
+				receipt_amount: 120,
+				receipt_currency: "USD",
+				fx_rate: 1.0856,
+				fx_rate_date: "2026-04-11",
+			}),
+		).toBeNull();
 	});
 });

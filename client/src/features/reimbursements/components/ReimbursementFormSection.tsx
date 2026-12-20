@@ -16,16 +16,20 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type {
-	FormErrors,
-	FormValues,
+import {
+	type FormErrors,
+	type FormValues,
+	listReimbursementCurrencies,
 } from "@/features/reimbursements/reimbursementSubmitUtils";
 import type {
 	ReimbursementRequest,
 	ReimbursementSubmissionType,
 } from "@/features/reimbursements/reimbursementTypes";
 import { DEPARTMENTS } from "@/lib/constants";
+import { ForeignCurrencyFields } from "./ForeignCurrencyFields";
 import { ReceiptUpload } from "./ReceiptUpload";
+
+const CURRENCY_OPTIONS = listReimbursementCurrencies();
 
 interface ReimbursementFormSectionProps {
 	values: FormValues;
@@ -40,6 +44,9 @@ interface ReimbursementFormSectionProps {
 	isSubmitDisabled: boolean;
 	canSubmitVivid: boolean;
 	showDepartmentWarning: boolean;
+	/** Hint under the euro payout when a foreign currency is selected. */
+	fxHint?: string | null;
+	isFetchingFx?: boolean;
 	onDraggingChange: (dragging: boolean) => void;
 	onReceiptDrop: (event: React.DragEvent<HTMLLabelElement>) => void;
 	onReceiptChange: (event: React.ChangeEvent<HTMLInputElement>) => void;
@@ -63,6 +70,8 @@ export function ReimbursementFormSection({
 	isSubmitDisabled,
 	canSubmitVivid,
 	showDepartmentWarning,
+	fxHint = null,
+	isFetchingFx = false,
 	onDraggingChange,
 	onReceiptDrop,
 	onReceiptChange,
@@ -72,6 +81,7 @@ export function ReimbursementFormSection({
 }: ReimbursementFormSectionProps): ReactElement {
 	const headingRef = useRef<HTMLHeadingElement>(null);
 	const editingRequestId = editingRequest?.id ?? null;
+	const isForeignCurrency = values.currency !== "EUR";
 
 	// Starting an edit happens from the request list, which sits above the form
 	// on narrow screens. Bring the form into view and move focus to it so
@@ -157,19 +167,43 @@ export function ReimbursementFormSection({
 
 					<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div className="flex min-w-0 flex-col gap-1.5">
-							<Label htmlFor="reimbursement-amount">Amount</Label>
-							<Input
-								id="reimbursement-amount"
-								type="number"
-								value={values.amount}
-								onChange={(event) =>
-									onFieldChange("amount", event.target.value)
-								}
-								aria-invalid={Boolean(errors.amount)}
-								min="0"
-								step="0.01"
-								required
-							/>
+							<Label htmlFor="reimbursement-amount">
+								{isForeignCurrency ? "Amount on receipt" : "Amount"}
+							</Label>
+							<div className="flex gap-2">
+								<Input
+									id="reimbursement-amount"
+									type="number"
+									value={values.amount}
+									onChange={(event) =>
+										onFieldChange("amount", event.target.value)
+									}
+									aria-invalid={Boolean(errors.amount)}
+									min="0"
+									step="0.01"
+									required
+									className="min-w-0 flex-1"
+								/>
+								<Select
+									value={values.currency}
+									onValueChange={(value) => onFieldChange("currency", value)}
+								>
+									<SelectTrigger
+										id="reimbursement-currency"
+										className="w-[7.5rem] shrink-0"
+										aria-label="Currency"
+									>
+										<SelectValue placeholder="Currency" />
+									</SelectTrigger>
+									<SelectContent>
+										{CURRENCY_OPTIONS.map((currency) => (
+											<SelectItem key={currency} value={currency}>
+												{currency}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
 							{errors.amount && (
 								<p className="text-xs text-destructive">{errors.amount}</p>
 							)}
@@ -188,6 +222,17 @@ export function ReimbursementFormSection({
 								<p className="text-xs text-destructive">{errors.date}</p>
 							)}
 						</div>
+						{isForeignCurrency && (
+							<ForeignCurrencyFields
+								submissionType={values.submissionType}
+								currency={values.currency}
+								amountEur={values.amountEur}
+								error={errors.amountEur}
+								fxHint={fxHint}
+								isFetchingFx={isFetchingFx}
+								onAmountEurChange={(value) => onFieldChange("amountEur", value)}
+							/>
+						)}
 						<div className="col-span-full flex min-w-0 flex-col gap-1.5">
 							<Label htmlFor="reimbursement-department">Department</Label>
 							<Select

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/contexts/ToastContext";
 import {
 	ALLOWED_RECEIPT_TYPES,
+	buildAmountPayload,
 	buildEditValues,
 	canResubmitRequest,
 	defaultValues,
@@ -14,12 +15,14 @@ import {
 	type FormValues,
 	getErrorMessage,
 	MAX_RECEIPT_BYTES,
-	resolveParsedReceiptAmount,
+	resolveParsedReceiptCurrency,
 	sortRequestsByDateDesc,
+	usesEcbSuggestion,
 	validateForm,
 } from "@/features/reimbursements/reimbursementSubmitUtils";
 import type {
 	CreateReimbursementRequestPayload,
+	ReimbursementExchangeRateResponse,
 	ReimbursementRequest,
 	ReimbursementSubmissionType,
 } from "@/features/reimbursements/reimbursementTypes";
@@ -27,6 +30,7 @@ import { useIsAdmin } from "@/hooks/useIsAdmin";
 import { useMemberData } from "@/hooks/useMemberData";
 import { useReimbursementRequests } from "@/hooks/useReimbursementRequests";
 import { useSepaData } from "@/hooks/useSepaData";
+import { apiClient } from "@/lib/apiClient";
 
 export function useReimbursementForm(userId: string) {
 	const { showToast } = useToast();
@@ -55,12 +59,11 @@ export function useReimbursementForm(userId: string) {
 	// Bumped whenever the form switches to another request or resets, so
 	// receipt work started for the previous form can tell it is stale.
 	const formSession = useRef(0);
-	// True while the amount field holds what the last receipt parse put there
-	// and the member has not edited it since. A later parse with no usable
-	// amount (none found, or a foreign currency) clears only such an amount,
-	// so a replaced receipt never leaves its amount behind but an amount the
-	// member typed always survives.
-	const amountIsExtracted = useRef(false);
+	// Once the member edits the euro amount, later rate lookups only refresh
+	// the hint — they must not overwrite the number they typed.
+	const amountEurIsManual = useRef(false);
+	const [fxHint, setFxHint] = useState<string | null>(null);
+	const [isFetchingFx, setIsFetchingFx] = useState(false);
 	const [isReadingReceipt, setIsReadingReceipt] = useState(false);
 	const [isDraggingReceipt, setIsDraggingReceipt] = useState(false);
 	const memberDepartment =
@@ -104,6 +107,11 @@ export function useReimbursementForm(userId: string) {
 	useEffect(() => {
 		latestSubmissionType.current = values.submissionType;
 	}, [values.submissionType]);
+	// Likewise for the currency a receipt parse is about to replace.
+	const latestCurrency = useRef(values.currency);
+	useEffect(() => {
+		latestCurrency.current = values.currency;
+	}, [values.currency]);
 
 	useEffect(() => {
 		if (!memberDepartment && !profileIban && !profileBic) {
@@ -131,10 +139,100 @@ export function useReimbursementForm(userId: string) {
 		field: Key,
 		value: FormValues[Key],
 	): void => {
-		if (field === "amount") amountIsExtracted.current = false;
-		setValues((current) => ({ ...current, [field]: value }));
+		if (field === "amountEur") amountEurIsManual.current = true;
+		if (field === "currency") {
+			amountEurIsManual.current = false;
+			if (value === "EUR") {
+				setFxHint(null);
+			}
+		}
+		setValues((current) => {
+			const next = { ...current, [field]: value };
+			if (field === "currency" && value === "EUR") {
+				next.amountEur = "";
+			}
+			return next;
+		});
 		setErrors((current) => ({ ...current, [field]: undefined }));
 	};
+
+	// Suggest a euro amount from the ECB rate whenever the foreign amount or
+	// date changes. Only invoices get one: a reimbursement or Vivid expense
+	// must be entered as actually charged. A member-edited euro amount is
+	// never overwritten.
+	useEffect(() => {
+		if (
+			values.currency === "EUR" ||
+			!usesEcbSuggestion(values.submissionType)
+		) {
+			setFxHint(null);
+			setIsFetchingFx(false);
+			return;
+		}
+
+		const receiptAmount = Number(values.amount);
+		if (
+			!values.date ||
+			!values.amount ||
+			Number.isNaN(receiptAmount) ||
+			receiptAmount <= 0
+		) {
+			setFxHint(
+				"Enter the receipt amount and date to look up an ECB euro suggestion, or type the amount from your bank statement.",
+			);
+			setIsFetchingFx(false);
+			return;
+		}
+
+		const session = formSession.current;
+		const controller = new AbortController();
+		setIsFetchingFx(true);
+
+		const params = new URLSearchParams({
+			currency: values.currency,
+			date: values.date,
+			amount: String(receiptAmount),
+		});
+
+		void (async () => {
+			try {
+				const result = await apiClient<ReimbursementExchangeRateResponse>(
+					`/api/reimbursements/exchange-rate?${params.toString()}`,
+					{ signal: controller.signal },
+				);
+				if (session !== formSession.current) return;
+
+				if (!result.available || result.rate === null || !result.rate_date) {
+					setFxHint(
+						"No ECB rate found for this currency and date. Enter the amount in EUR as charged on your bank statement.",
+					);
+					return;
+				}
+
+				const suggested =
+					result.suggested_eur !== null ? String(result.suggested_eur) : null;
+				setFxHint(
+					`ECB rate on ${result.rate_date}: 1 EUR = ${result.rate} ${result.currency}. Use your bank-statement euros if they differ.`,
+				);
+				if (!amountEurIsManual.current && suggested !== null) {
+					setValues((current) => ({ ...current, amountEur: suggested }));
+					setErrors((current) => ({ ...current, amountEur: undefined }));
+				}
+			} catch (error) {
+				if (controller.signal.aborted) return;
+				if (session !== formSession.current) return;
+				setFxHint(
+					`Could not look up an ECB rate (${getErrorMessage(error)}). Enter the amount in EUR as charged on your bank statement.`,
+				);
+			} finally {
+				if (session === formSession.current) {
+					setIsFetchingFx(false);
+				}
+			}
+		})();
+
+		return () => controller.abort();
+	}, [values.currency, values.submissionType, values.amount, values.date]);
 
 	const handleSubmissionTypeChange = (
 		nextType: ReimbursementSubmissionType | "",
@@ -167,9 +265,14 @@ export function useReimbursementForm(userId: string) {
 				? reimbursementDraft.current
 				: invoiceDraft.current;
 
+		// An ECB estimate only fits an invoice; leaving it behind would prefill
+		// what a reimbursement must take from the bank statement.
+		const keepAmountEur =
+			amountEurIsManual.current || usesEcbSuggestion(nextType);
 		setValues((current) => ({
 			...current,
 			submissionType: nextType,
+			amountEur: keepAmountEur ? current.amountEur : "",
 			paymentIban:
 				nextType === "vivid_reimbursement"
 					? ""
@@ -262,33 +365,33 @@ export function useReimbursementForm(userId: string) {
 					parsedReceipt.payment_iban || null,
 					parsedReceipt.payment_bic || null,
 				);
-				const parsedAmount = resolveParsedReceiptAmount(parsedReceipt);
-				const clearStaleAmount = amountIsExtracted.current;
-				amountIsExtracted.current = parsedAmount.amount !== null;
-				setValues((current) => ({
-					...current,
-					amount:
-						parsedAmount.amount ?? (clearStaleAmount ? "" : current.amount),
-					date: parsedReceipt.date ?? current.date,
-					description: parsedReceipt.description ?? current.description,
-					...payeeDetails,
-				}));
-				if (parsedAmount.notice) {
-					showToast(parsedAmount.notice, "warning");
+				// The amount is never prefilled, only the currency.
+				const parsedCurrency = resolveParsedReceiptCurrency(parsedReceipt);
+				// A changed currency invalidates the euro amount entered for the old one.
+				const currencyChanged =
+					parsedCurrency.currency !== null &&
+					parsedCurrency.currency !== latestCurrency.current;
+				if (currencyChanged) amountEurIsManual.current = false;
+				setValues((current) => {
+					return {
+						...current,
+						currency: parsedCurrency.currency ?? current.currency,
+						amountEur: currencyChanged ? "" : current.amountEur,
+						date: parsedReceipt.date ?? current.date,
+						description: parsedReceipt.description ?? current.description,
+						...payeeDetails,
+					};
+				});
+				if (parsedCurrency.notice) {
+					showToast(parsedCurrency.notice, "warning");
 				} else {
 					showToast(
-						"Receipt details extracted. Please review and correct them.",
+						"Receipt details extracted. Please review them and enter the amount.",
 						"success",
 					);
 				}
 			} catch (parseError) {
 				if (isStale()) return;
-				// The new receipt replaced the one that prefilled the amount, so
-				// that amount no longer belongs to the attachment.
-				if (amountIsExtracted.current) {
-					amountIsExtracted.current = false;
-					setValues((current) => ({ ...current, amount: "" }));
-				}
 				showToast(
 					`Receipt attached, but automatic extraction failed: ${getErrorMessage(
 						parseError,
@@ -344,7 +447,7 @@ export function useReimbursementForm(userId: string) {
 		}
 
 		const details = {
-			amount: Number(values.amount),
+			...buildAmountPayload(values),
 			date: values.date,
 			description: values.description.trim(),
 			department: values.department,
@@ -407,9 +510,10 @@ export function useReimbursementForm(userId: string) {
 	const resetForm = (): void => {
 		reimbursementDraft.current = { iban: null, bic: null };
 		invoiceDraft.current = { iban: null, bic: null };
-		amountIsExtracted.current = false;
+		amountEurIsManual.current = false;
 		formSession.current += 1;
 		setEditingRequest(null);
+		setFxHint(null);
 		setValues({
 			...defaultValues,
 			department: memberDepartment,
@@ -436,9 +540,12 @@ export function useReimbursementForm(userId: string) {
 			nextValues.submissionType === "invoice"
 				? submittedAccount
 				: { iban: null, bic: null };
-		amountIsExtracted.current = false;
+		// Keep the stored euro payout when editing; don't let a rate refetch
+		// replace what was already submitted.
+		amountEurIsManual.current = nextValues.currency !== "EUR";
 		formSession.current += 1;
 		setEditingRequest(request);
+		setFxHint(null);
 		setValues(nextValues);
 		setErrors({});
 	};
@@ -467,6 +574,8 @@ export function useReimbursementForm(userId: string) {
 		canSubmitVivid,
 		showDepartmentWarning,
 		sortedRequests,
+		fxHint,
+		isFetchingFx,
 		setField,
 		handleSubmissionTypeChange,
 		handleReceiptChange,

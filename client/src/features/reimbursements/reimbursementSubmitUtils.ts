@@ -23,7 +23,15 @@ export interface ReceiptState {
 
 export interface FormValues {
 	submissionType: ReimbursementSubmissionType;
+	/**
+	 * Receipt amount in `currency`. For EUR this is also the payout; for a
+	 * foreign currency the euro payout lives in `amountEur`.
+	 */
 	amount: string;
+	/** ISO 4217 code; defaults to EUR. */
+	currency: string;
+	/** Euro payout when `currency` is not EUR; unused for euro requests. */
+	amountEur: string;
 	date: string;
 	description: string;
 	department: string;
@@ -44,9 +52,23 @@ export const ALLOWED_RECEIPT_TYPES = new Set([
 	"image/png",
 ]);
 
+/** EUR first, then every other ISO code the runtime knows about. */
+export function listReimbursementCurrencies(): string[] {
+	const supported =
+		typeof Intl !== "undefined" && "supportedValuesOf" in Intl
+			? (
+					Intl as unknown as { supportedValuesOf: (key: string) => string[] }
+				).supportedValuesOf("currency")
+			: ["EUR", "USD", "CHF", "GBP"];
+	const rest = supported.filter((code) => code !== "EUR").sort();
+	return ["EUR", ...rest];
+}
+
 export const defaultValues: FormValues = {
 	submissionType: "reimbursement",
 	amount: "",
+	currency: "EUR",
+	amountEur: "",
 	date: "",
 	description: "",
 	department: "",
@@ -74,6 +96,65 @@ export function formatAmount(value: number): string {
 		style: "currency",
 		currency: "EUR",
 	}).format(Number(value));
+}
+
+export function formatCurrencyAmount(value: number, currency: string): string {
+	try {
+		return new Intl.NumberFormat("de-DE", {
+			style: "currency",
+			currency,
+		}).format(Number(value));
+	} catch {
+		return `${Number(value).toFixed(2)} ${currency}`;
+	}
+}
+
+/** Euro payout first, with the receipt amount beside it when present. */
+export function formatReimbursementAmount(
+	request: Pick<
+		ReimbursementRequest,
+		"amount" | "receipt_amount" | "receipt_currency"
+	>,
+): string {
+	const eur = formatAmount(request.amount);
+	if (
+		request.receipt_currency &&
+		request.receipt_amount !== null &&
+		request.receipt_amount !== undefined
+	) {
+		return `${eur} (${formatCurrencyAmount(request.receipt_amount, request.receipt_currency)})`;
+	}
+	return eur;
+}
+
+/**
+ * When the stored ECB suggestion differs from the euro payout, explain that
+ * for reviewers. Returns null when there is nothing to note.
+ */
+export function formatFxSuggestionNote(
+	request: Pick<
+		ReimbursementRequest,
+		| "amount"
+		| "receipt_amount"
+		| "receipt_currency"
+		| "fx_rate"
+		| "fx_rate_date"
+	>,
+): string | null {
+	if (
+		!request.fx_rate ||
+		!request.receipt_amount ||
+		!request.receipt_currency ||
+		!request.fx_rate_date
+	) {
+		return null;
+	}
+	const suggested =
+		Math.round((request.receipt_amount / request.fx_rate) * 100) / 100;
+	if (Math.abs(suggested - request.amount) < 0.005) {
+		return null;
+	}
+	return `ECB suggested ${formatAmount(suggested)} on ${formatDate(request.fx_rate_date)} (1 EUR = ${request.fx_rate} ${request.receipt_currency}).`;
 }
 
 export function getStatusLabel(
@@ -144,9 +225,16 @@ export function canResubmitRequest(request: ReimbursementRequest): boolean {
 /** Form values for editing a rejected request, starting from what was submitted. */
 export function buildEditValues(request: ReimbursementRequest): FormValues {
 	const isVivid = request.submission_type === "vivid_reimbursement";
+	const isForeign = Boolean(
+		request.receipt_currency &&
+			request.receipt_amount !== null &&
+			request.receipt_amount !== undefined,
+	);
 	return {
 		submissionType: request.submission_type,
-		amount: String(request.amount),
+		amount: isForeign ? String(request.receipt_amount) : String(request.amount),
+		currency: isForeign ? (request.receipt_currency as string) : "EUR",
+		amountEur: isForeign ? String(request.amount) : "",
 		date: request.date,
 		description: request.description,
 		department: request.department,
@@ -168,9 +256,16 @@ export function buildEditValues(request: ReimbursementRequest): FormValues {
 export function validateForm(values: FormValues): FormErrors {
 	const errors: FormErrors = {};
 	const amount = Number(values.amount);
+	const isForeign = values.currency !== "EUR";
 
 	if (!values.amount || Number.isNaN(amount) || amount <= 0)
 		errors.amount = "Enter a positive amount.";
+	if (isForeign) {
+		const amountEur = Number(values.amountEur);
+		if (!values.amountEur || Number.isNaN(amountEur) || amountEur <= 0) {
+			errors.amountEur = "Enter the amount in EUR.";
+		}
+	}
 	if (!values.date) errors.date = "Select the expense date.";
 	if (!values.description.trim())
 		errors.description = "Describe what this request is for.";
@@ -188,46 +283,96 @@ export function validateForm(values: FormValues): FormErrors {
 	return errors;
 }
 
-export interface ParsedReceiptAmount {
-	/** Value for the EUR amount field, or null to leave the field as it is. */
-	amount: string | null;
+/** Payload fields derived from the amount / currency form values. */
+export function buildAmountPayload(values: FormValues): {
+	amount: number;
+	receipt_amount?: number;
+	receipt_currency?: string;
+} {
+	if (values.currency === "EUR") {
+		return { amount: Number(values.amount) };
+	}
+	return {
+		amount: Number(values.amountEur),
+		receipt_amount: Number(values.amount),
+		receipt_currency: values.currency,
+	};
+}
+
+export interface ParsedReceiptCurrency {
+	/** Currency to select; null leaves the current selection. */
+	currency: string | null;
 	/** Warning toast for the member, or null when the normal success toast fits. */
 	notice: string | null;
 }
 
 /**
- * Decides whether the amount read off a receipt may prefill the form. The form
- * has a single EUR amount, while `parsed.currency` is whatever the receipt
- * printed (or null/undefined when the model found none, and older servers
- * omit the field entirely).
+ * Decides which currency a parsed receipt selects. The amount is deliberately
+ * never prefilled: a misread total went unchecked into too many requests, so
+ * the member always types it. A receipt that names a foreign currency selects
+ * it, so the euro field and its guidance show up right away.
  */
-export function resolveParsedReceiptAmount(
-	parsed: Pick<ParsedReimbursementReceipt, "amount" | "currency"> &
+export function resolveParsedReceiptCurrency(
+	parsed: Pick<ParsedReimbursementReceipt, "currency"> &
 		Partial<Pick<ParsedReimbursementReceipt, "currency_unrecognized">>,
-): ParsedReceiptAmount {
-	const { amount, currency } = parsed;
-	// The server drops the amount next to a currency it cannot name ("US$"),
-	// so this has to come before the empty-amount check or the member gets
-	// the plain success toast with an empty amount.
+): ParsedReceiptCurrency {
 	if (parsed.currency_unrecognized) {
 		return {
-			amount: null,
+			currency: null,
 			notice:
-				"Receipt details extracted, but the receipt's currency is unclear. Enter the amount in EUR as charged on your bank statement.",
+				"Receipt details extracted, but the receipt's currency is unclear. Check the currency and enter the amount yourself.",
 		};
 	}
-	if (amount === null || amount === undefined) {
-		return { amount: null, notice: null };
+	if (!parsed.currency) {
+		return { currency: null, notice: null };
 	}
-	// No currency found: almost every receipt submitted here is in EUR, so the
-	// amount still prefills; the member reviews every prefilled field anyway.
-	if (!currency || currency === "EUR") {
-		return { amount: String(amount), notice: null };
+	if (parsed.currency === "EUR") {
+		return { currency: "EUR", notice: null };
 	}
-	// The EUR amount depends on the bank's exchange rate, which is not on the
-	// receipt, so only the member can fill it in.
 	return {
-		amount: null,
-		notice: `Receipt details extracted, but the receipt is in ${currency}. Enter the amount in EUR as charged on your bank statement.`,
+		currency: parsed.currency,
+		notice: `Receipt details extracted. The receipt is in ${parsed.currency}; enter the amount yourself.`,
 	};
+}
+
+/** Only invoices are paid from the receipt, so only they get an ECB estimate. */
+export function usesEcbSuggestion(
+	submissionType: ReimbursementSubmissionType,
+): boolean {
+	return submissionType === "invoice";
+}
+
+export interface ForeignCurrencyGuide {
+	/** Label of the euro amount field. */
+	eurLabel: string;
+	/** What the member has to enter, and what to attach. */
+	help: string;
+}
+
+/**
+ * Per-type wording for the euro amount of a foreign-currency request. A
+ * reimbursement and a Vivid expense are settled at the member's own cost, so
+ * they enter what was really charged; an invoice is paid by TUM.ai later, so
+ * an ECB estimate (shown separately) is the starting point.
+ */
+export function getForeignCurrencyGuide(
+	submissionType: ReimbursementSubmissionType,
+): ForeignCurrencyGuide {
+	switch (submissionType) {
+		case "invoice":
+			return {
+				eurLabel: "Amount in EUR",
+				help: "Estimated with the ECB rate. Change it if the invoice states another euro amount.",
+			};
+		case "vivid_reimbursement":
+			return {
+				eurLabel: "Amount charged in EUR",
+				help: "Enter the euro amount the Vivid app shows for this payment.",
+			};
+		default:
+			return {
+				eurLabel: "Amount charged in EUR",
+				help: "Enter the euro amount your bank actually charged. You are reimbursed exactly this amount.",
+			};
+	}
 }

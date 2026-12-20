@@ -5,8 +5,8 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SkeletonRegion } from "@/components/ui/skeleton-blocks";
 import {
-	formatAmount,
 	formatDate,
+	formatReimbursementAmount,
 	getErrorMessage,
 	getRequestTypeLabel,
 	getStatusLabel,
@@ -28,7 +28,7 @@ interface ReimbursementRequestsSectionProps {
 function getRequestButtonLabel(request: ReimbursementRequest): string {
 	const summary = `View details for ${getRequestTypeLabel(request)} request from ${formatDate(
 		request.date,
-	)} (${formatAmount(request.amount)}), status: ${getStatusLabel(request)}`;
+	)} (${formatReimbursementAmount(request)}), status: ${getStatusLabel(request)}`;
 	return request.rejection_reason
 		? `${summary}. Reason: ${request.rejection_reason}`
 		: summary;
@@ -109,7 +109,7 @@ export function ReimbursementRequestsSection({
 											</span>
 										</span>
 										<span className="font-bold whitespace-nowrap">
-											{formatAmount(request.amount)}
+											{formatReimbursementAmount(request)}
 										</span>
 									</span>
 									<span className="mb-2 flex flex-wrap gap-1.5">

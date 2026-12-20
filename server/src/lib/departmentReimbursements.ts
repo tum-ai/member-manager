@@ -11,7 +11,7 @@ import { getSupabase } from "./supabase.js";
 // rejection reason belong to the requester and Legal & Finance, so they are
 // never loaded here.
 const DEPARTMENT_REQUEST_COLUMNS =
-	"id, user_id, amount, date, description, submission_type, status, approval_status, first_approved_at, payment_status, created_at";
+	"id, user_id, amount, receipt_amount, receipt_currency, date, description, submission_type, status, approval_status, first_approved_at, payment_status, created_at";
 
 export const DEPARTMENT_REIMBURSEMENTS_PAGE_SIZE = 10;
 
@@ -123,6 +123,11 @@ export async function listDepartmentReimbursements(
 			requester_name: requesterNames.get(String(row.user_id)) ?? null,
 			is_own: row.user_id === userId,
 			amount: Number(row.amount) || 0,
+			receipt_amount:
+				row.receipt_amount === null || row.receipt_amount === undefined
+					? null
+					: Number(row.receipt_amount) || null,
+			receipt_currency: text(row.receipt_currency),
 			date: String(row.date ?? ""),
 			description: String(row.description ?? ""),
 			submission_type:

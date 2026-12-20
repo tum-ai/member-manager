@@ -3,6 +3,7 @@ import assert from "node:assert";
 import { after, afterEach, before, describe, test } from "node:test";
 import type { FastifyInstance } from "fastify";
 import JSZip from "jszip";
+import { clearEcbExchangeRateCache } from "../../src/lib/ecbExchangeRates.js";
 import {
 	resetSlackNotifier,
 	setReimbursementSlackNotifier,
@@ -406,6 +407,167 @@ describe("Reimbursement Routes", async () => {
 				stored?.receipt_storage_bucket,
 				"reimbursement-receipts",
 			);
+		});
+
+		test("looks up an ECB exchange rate for the form", async () => {
+			clearEcbExchangeRateCache();
+			globalThis.fetch = (async (input) => {
+				assert.match(String(input), /EXR\/D\.USD\.EUR\.SP00\.A/);
+				return new Response(
+					[
+						"KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS",
+						"EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-04-10,1.0856,A",
+					].join("\n"),
+					{ status: 200 },
+				);
+			}) as typeof fetch;
+
+			const response = await app.inject({
+				method: "GET",
+				url: "/api/reimbursements/exchange-rate?currency=USD&date=2026-04-11&amount=120",
+				headers: authHeaders(testTokens.user),
+			});
+
+			assert.strictEqual(response.statusCode, 200);
+			assert.deepStrictEqual(JSON.parse(response.payload), {
+				currency: "USD",
+				available: true,
+				rate: 1.0856,
+				rate_date: "2026-04-10",
+				suggested_eur: 110.54,
+			});
+		});
+
+		test("keeps the charged euro amount without an ECB rate for a reimbursement", async () => {
+			resetDatabase();
+			clearEcbExchangeRateCache();
+			const notifications: Array<Record<string, unknown>> = [];
+			setReimbursementSlackNotifier(async (payload) => {
+				notifications.push(payload);
+			});
+			let rateLookups = 0;
+			globalThis.fetch = (async () => {
+				rateLookups += 1;
+				return new Response("", { status: 500 });
+			}) as typeof fetch;
+
+			try {
+				const response = await app.inject({
+					method: "POST",
+					url: "/api/reimbursements",
+					headers: {
+						...authHeaders(testTokens.user),
+						"content-type": "application/json",
+					},
+					payload: JSON.stringify({
+						amount: 100,
+						receipt_amount: 120,
+						receipt_currency: "USD",
+						date: "2026-04-11",
+						description: "US conference hotel",
+						department: "Community",
+						submission_type: "reimbursement",
+						payment_iban: "DE89370400440532013000",
+						payment_bic: "COBADEFFXXX",
+						receipt_filename: "hotel.pdf",
+						receipt_mime_type: "application/pdf",
+						receipt_base64: PDF_BASE64,
+					}),
+				});
+
+				assert.strictEqual(response.statusCode, 201);
+				const data = JSON.parse(response.payload);
+				assert.strictEqual(data.amount, 100);
+				assert.strictEqual(data.receipt_amount, 120);
+				assert.strictEqual(data.receipt_currency, "USD");
+				assert.strictEqual(data.fx_rate, null);
+				assert.strictEqual(data.fx_rate_date, null);
+				assert.strictEqual(rateLookups, 0);
+				assert.strictEqual(notifications[0]?.receiptAmount, 120);
+				assert.strictEqual(notifications[0]?.receiptCurrency, "USD");
+			} finally {
+				resetSlackNotifier();
+			}
+		});
+
+		test("stores the server-resolved ECB rate for a foreign-currency invoice", async () => {
+			resetDatabase();
+			clearEcbExchangeRateCache();
+			const notifications: Array<Record<string, unknown>> = [];
+			setReimbursementSlackNotifier(async (payload) => {
+				notifications.push(payload);
+			});
+			globalThis.fetch = (async () =>
+				new Response(
+					[
+						"KEY,FREQ,CURRENCY,CURRENCY_DENOM,EXR_TYPE,EXR_SUFFIX,TIME_PERIOD,OBS_VALUE,OBS_STATUS",
+						"EXR.D.USD.EUR.SP00.A,D,USD,EUR,SP00,A,2026-04-10,1.0856,A",
+					].join("\n"),
+					{ status: 200 },
+				)) as typeof fetch;
+
+			try {
+				const response = await app.inject({
+					method: "POST",
+					url: "/api/reimbursements",
+					headers: {
+						...authHeaders(testTokens.user),
+						"content-type": "application/json",
+					},
+					payload: JSON.stringify({
+						amount: 100,
+						receipt_amount: 120,
+						receipt_currency: "USD",
+						date: "2026-04-11",
+						description: "US conference invoice",
+						department: "Community",
+						submission_type: "invoice",
+						payment_iban: "DE89370400440532013000",
+						payment_bic: "COBADEFFXXX",
+						receipt_filename: "hotel.pdf",
+						receipt_mime_type: "application/pdf",
+						receipt_base64: PDF_BASE64,
+					}),
+				});
+
+				assert.strictEqual(response.statusCode, 201);
+				const data = JSON.parse(response.payload);
+				assert.strictEqual(data.amount, 100);
+				assert.strictEqual(data.receipt_amount, 120);
+				assert.strictEqual(data.receipt_currency, "USD");
+				assert.strictEqual(data.fx_rate, 1.0856);
+				assert.strictEqual(data.fx_rate_date, "2026-04-10");
+				assert.strictEqual(notifications[0]?.receiptAmount, 120);
+				assert.strictEqual(notifications[0]?.receiptCurrency, "USD");
+			} finally {
+				resetSlackNotifier();
+			}
+		});
+
+		test("rejects a foreign currency without a receipt amount", async () => {
+			const response = await app.inject({
+				method: "POST",
+				url: "/api/reimbursements",
+				headers: {
+					...authHeaders(testTokens.user),
+					"content-type": "application/json",
+				},
+				payload: JSON.stringify({
+					amount: 100,
+					receipt_currency: "USD",
+					date: "2026-04-11",
+					description: "US conference hotel",
+					department: "Community",
+					submission_type: "reimbursement",
+					payment_iban: "DE89370400440532013000",
+					payment_bic: "COBADEFFXXX",
+					receipt_filename: "hotel.pdf",
+					receipt_mime_type: "application/pdf",
+					receipt_base64: PDF_BASE64,
+				}),
+			});
+
+			assert.strictEqual(response.statusCode, 400);
 		});
 
 		test("creates invoice requests with payout bank details", async () => {

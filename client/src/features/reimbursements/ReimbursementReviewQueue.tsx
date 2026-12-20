@@ -48,6 +48,10 @@ import {
 	getReviewStage,
 	hasReceiptEndpoint,
 } from "./reimbursementReviewUtils";
+import {
+	formatCurrencyAmount,
+	formatFxSuggestionNote,
+} from "./reimbursementSubmitUtils";
 import type {
 	BuchhaltungsButlerSyncStatus,
 	ReimbursementRequest,
@@ -276,7 +280,7 @@ function ReviewItem({
 										</p>
 									</div>
 
-									<div className="flex items-center justify-end lg:min-w-[120px] lg:flex-[0_0_auto]">
+									<div className="flex flex-col items-end justify-center lg:min-w-[120px] lg:flex-[0_0_auto]">
 										{/* biome-ignore lint/a11y/useKeyWithClickEvents: not itself interactive; only isolates the click from the ancestor accordion trigger so the amount can be selected/copied without toggling the row */}
 										<p
 											className="select-text text-lg font-extrabold whitespace-nowrap tabular-nums"
@@ -284,6 +288,16 @@ function ReviewItem({
 										>
 											{formatReviewAmount(request.amount)}
 										</p>
+										{request.receipt_currency &&
+											request.receipt_amount !== null &&
+											request.receipt_amount !== undefined && (
+												<p className="text-sm whitespace-nowrap tabular-nums text-muted-foreground">
+													{formatCurrencyAmount(
+														request.receipt_amount,
+														request.receipt_currency,
+													)}
+												</p>
+											)}
 									</div>
 								</div>
 							</AccordionTrigger>
@@ -305,25 +319,7 @@ function ReviewItem({
 									/>
 								</DetailGroup>
 
-								<DetailGroup title="Payment">
-									{request.submission_type === "vivid_reimbursement" ? (
-										<Detail label="Status" value="No payment required" strong />
-									) : (
-										<>
-											<Detail label="Bank" value={getBankName(request)} />
-											<Detail
-												label="IBAN"
-												value={getPaymentIban(request)}
-												monospace
-											/>
-											<Detail
-												label="BIC"
-												value={getPaymentBic(request)}
-												monospace
-											/>
-										</>
-									)}
-								</DetailGroup>
+								<PaymentAmountDetails request={request} />
 
 								<DetailGroup title="Receipt">
 									<Detail
@@ -563,6 +559,44 @@ function getBuchhaltungsButlerAvailabilityMessage({
 		return "BuchhaltungsButler availability could not be checked.";
 	}
 	return unavailableMessage ?? "BuchhaltungsButler sync is unavailable.";
+}
+
+function PaymentAmountDetails({
+	request,
+}: {
+	request: ReimbursementRequest;
+}): React.ReactElement {
+	const fxNote = formatFxSuggestionNote(request);
+	return (
+		<DetailGroup title="Payment">
+			<Detail
+				label="Amount"
+				value={formatReviewAmount(request.amount)}
+				strong
+			/>
+			{request.receipt_currency &&
+				request.receipt_amount !== null &&
+				request.receipt_amount !== undefined && (
+					<Detail
+						label="Receipt amount"
+						value={formatCurrencyAmount(
+							request.receipt_amount,
+							request.receipt_currency,
+						)}
+					/>
+				)}
+			{fxNote && <Detail label="Exchange rate" value={fxNote} />}
+			{request.submission_type === "vivid_reimbursement" ? (
+				<Detail label="Status" value="No payment required" strong />
+			) : (
+				<>
+					<Detail label="Bank" value={getBankName(request)} />
+					<Detail label="IBAN" value={getPaymentIban(request)} monospace />
+					<Detail label="BIC" value={getPaymentBic(request)} monospace />
+				</>
+			)}
+		</DetailGroup>
+	);
 }
 
 function ReceiptLinks({

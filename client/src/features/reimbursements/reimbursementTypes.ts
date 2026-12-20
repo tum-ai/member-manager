@@ -1,9 +1,11 @@
 export type {
+	CreateReimbursementRequestPayload,
 	DepartmentReimbursementRequest,
 	DepartmentReimbursementsResponse,
 	ParsedReimbursementReceipt,
 	ReimbursementApprovalStatus,
 	ReimbursementBuchhaltungsButlerSyncStatus,
+	ReimbursementExchangeRateResponse,
 	ReimbursementPaymentStatus,
 	ReimbursementRequest,
 	ReimbursementReviewAction,
@@ -15,7 +17,6 @@ export type {
 import type {
 	ReimbursementRequest,
 	ReimbursementReviewAction,
-	ReimbursementSubmissionType,
 } from "@member-manager/shared";
 
 export interface BuchhaltungsButlerSyncStatus {
@@ -37,22 +38,6 @@ export interface ReimbursementReviewResponse {
 
 export interface ReimbursementReviewIntegrationsResponse {
 	buchhaltungsbutler?: BuchhaltungsButlerSyncStatus | null;
-}
-
-export interface CreateReimbursementRequestPayload {
-	amount: number;
-	date: string;
-	description: string;
-	department: string;
-	submission_type: ReimbursementSubmissionType;
-	payment_iban?: string | null;
-	payment_bic?: string | null;
-	receipt_filename: string;
-	receipt_mime_type: string;
-	receipt_base64?: string | null;
-	receipt_storage_bucket?: string | null;
-	receipt_storage_path?: string | null;
-	receipt_size_bytes?: number | null;
 }
 
 export interface ParseReimbursementReceiptPayload {

@@ -310,14 +310,14 @@ describe("ReimbursementPage", () => {
 		await uploadReceipt(user, container);
 
 		await waitFor(() =>
-			expect(screen.getByLabelText(/amount/i)).toHaveValue(42.5),
+			expect(screen.getByLabelText(/description/i)).toHaveValue(
+				"Workshop snacks",
+			),
 		);
 		expect(screen.getByLabelText(/date/i)).toHaveValue("2026-04-12");
-		expect(screen.getByLabelText(/description/i)).toHaveValue(
-			"Workshop snacks",
-		);
+		// The parsed total is never taken over; the member enters it.
+		expect(screen.getByLabelText(/amount/i)).toHaveValue(null);
 
-		await user.clear(screen.getByLabelText(/amount/i));
 		await user.type(screen.getByLabelText(/amount/i), "43");
 		expect(screen.getByLabelText(/amount/i)).toHaveValue(43);
 	});
@@ -337,7 +337,7 @@ describe("ReimbursementPage", () => {
 		// Upload first with the default type, as reported, then pick Invoice.
 		await uploadReceipt(user, container);
 		await waitFor(() =>
-			expect(screen.getByLabelText(/amount/i)).toHaveValue(180),
+			expect(screen.getByLabelText(/description/i)).toHaveValue("Venue rental"),
 		);
 		expect(screen.getByLabelText(/iban/i)).toHaveValue(
 			"DE89 3704 0044 0532 0130 00",
@@ -356,6 +356,7 @@ describe("ReimbursementPage", () => {
 		);
 
 		await user.click(screen.getByRole("radio", { name: /^invoice$/i }));
+		await user.type(screen.getByLabelText(/amount/i), "180");
 		await user.click(screen.getByRole("button", { name: /submit request/i }));
 
 		await waitFor(() => expect(createRequestAsync).toHaveBeenCalledTimes(1));
@@ -386,7 +387,9 @@ describe("ReimbursementPage", () => {
 		await fillBaseRequest(user);
 		await uploadReceipt(user, container);
 		await waitFor(() =>
-			expect(screen.getByLabelText(/amount/i)).toHaveValue(42.5),
+			expect(screen.getByLabelText(/description/i)).toHaveValue(
+				"Virtual card purchase",
+			),
 		);
 		expect(screen.queryByLabelText(/iban/i)).not.toBeInTheDocument();
 		expect(screen.queryByLabelText(/bic/i)).not.toBeInTheDocument();

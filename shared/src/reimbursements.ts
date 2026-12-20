@@ -115,7 +115,25 @@ export interface ReimbursementRequest {
 	person_name?: string | null;
 	personName?: string | null;
 	email?: string | null;
+	/** Euro payout (or tracked euro amount for Vivid). Always EUR. */
 	amount: number;
+	/**
+	 * Amount printed on the receipt in `receipt_currency`. Null for euro
+	 * requests and for rows created before foreign-currency support.
+	 */
+	receipt_amount?: number | null;
+	/**
+	 * ISO 4217 code of `receipt_amount`. Never `EUR` (euro requests leave this
+	 * null). Null for rows created before foreign-currency support.
+	 */
+	receipt_currency?: string | null;
+	/**
+	 * ECB units of `receipt_currency` per 1 EUR used to suggest the euro
+	 * payout. Null when the lookup failed or the request is in euros.
+	 */
+	fx_rate?: number | null;
+	/** Publication date of `fx_rate`; may precede the expense date. */
+	fx_rate_date?: string | null;
 	date: string;
 	description: string;
 	department: string;
@@ -182,6 +200,8 @@ export interface DepartmentReimbursementRequest {
 	/** Whether the caller submitted this request. */
 	is_own: boolean;
 	amount: number;
+	receipt_amount?: number | null;
+	receipt_currency?: string | null;
 	date: string;
 	description: string;
 	submission_type: ReimbursementSubmissionType;
@@ -227,6 +247,7 @@ export interface ReimbursementReviewIntegrationsResponse {
 }
 
 export interface CreateReimbursementRequestPayload {
+	/** Euro payout the member wants paid / tracked. Always EUR. */
 	amount: number;
 	date: string;
 	description: string;
@@ -234,12 +255,38 @@ export interface CreateReimbursementRequestPayload {
 	submission_type: ReimbursementSubmissionType;
 	payment_iban?: string | null;
 	payment_bic?: string | null;
+	/**
+	 * Amount printed on the receipt. Required together with `receipt_currency`
+	 * when the receipt is not in euros; omitted for euro requests.
+	 */
+	receipt_amount?: number | null;
+	/**
+	 * ISO 4217 code of `receipt_amount`. Never send `EUR`; omit both fields
+	 * for a euro request. The server re-resolves the ECB rate itself.
+	 */
+	receipt_currency?: string | null;
 	receipt_filename: string;
 	receipt_mime_type: string;
 	receipt_base64?: string | null;
 	receipt_storage_bucket?: string | null;
 	receipt_storage_path?: string | null;
 	receipt_size_bytes?: number | null;
+}
+
+/** Response of `GET /reimbursements/exchange-rate`. */
+export interface ReimbursementExchangeRateResponse {
+	currency: string;
+	/** True when an ECB quote was found for the lookback window. */
+	available: boolean;
+	/** Units of `currency` per 1 EUR; null when unavailable. */
+	rate: number | null;
+	/** Publication date of `rate`; null when unavailable. */
+	rate_date: string | null;
+	/**
+	 * `amount / rate` rounded to cents when both `amount` and `rate` are set;
+	 * otherwise null.
+	 */
+	suggested_eur: number | null;
 }
 
 /**

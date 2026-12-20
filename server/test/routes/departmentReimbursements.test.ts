@@ -156,6 +156,8 @@ describe("GET /api/reimbursements/department", async () => {
 				"id",
 				"is_own",
 				"payment_status",
+				"receipt_amount",
+				"receipt_currency",
 				"requester_name",
 				"status",
 				"submission_type",

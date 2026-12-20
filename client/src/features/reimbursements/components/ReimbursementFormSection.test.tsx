@@ -207,4 +207,23 @@ describe("ReimbursementFormSection", () => {
 			expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 		});
 	});
+
+	it("shows no euro field for a euro request", () => {
+		renderSection();
+
+		expect(screen.queryByTestId("foreign-currency-fields")).toBeNull();
+	});
+
+	it.each([
+		"reimbursement",
+		"invoice",
+		"vivid_reimbursement",
+	] as const)("shows the euro field for a foreign %s", (submissionType) => {
+		renderSection({
+			values: { submissionType, currency: "USD", amount: "120" },
+		});
+
+		expect(screen.getByTestId("foreign-currency-fields")).toBeVisible();
+		expect(screen.getByLabelText(/amount on receipt/i)).toHaveValue(120);
+	});
 });

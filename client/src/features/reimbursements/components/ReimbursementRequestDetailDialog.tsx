@@ -22,8 +22,9 @@ import {
 } from "@/features/reimbursements/reimbursementReviewUtils";
 import {
 	canResubmitRequest,
-	formatAmount,
 	formatDate,
+	formatFxSuggestionNote,
+	formatReimbursementAmount,
 	getRequestTypeLabel,
 	getStatusLabel,
 } from "@/features/reimbursements/reimbursementSubmitUtils";
@@ -107,9 +108,7 @@ export function ReimbursementRequestDetailDialog({
 								{getStatusLabel(request)}
 							</Badge>
 						</div>
-						<p className="text-2xl font-extrabold whitespace-nowrap tabular-nums">
-							{formatAmount(request.amount)}
-						</p>
+						<RequestAmountHeading request={request} />
 					</div>
 
 					{request.approval_status === "not_approved" &&
@@ -206,6 +205,22 @@ export function ReimbursementRequestDetailDialog({
 				</DialogContent>
 			)}
 		</Dialog>
+	);
+}
+
+function RequestAmountHeading({
+	request,
+}: {
+	request: ReimbursementRequest;
+}): React.ReactElement {
+	const fxNote = formatFxSuggestionNote(request);
+	return (
+		<div className="text-right">
+			<p className="text-2xl font-extrabold whitespace-nowrap tabular-nums">
+				{formatReimbursementAmount(request)}
+			</p>
+			{fxNote && <p className="mt-1 text-xs text-muted-foreground">{fxNote}</p>}
+		</div>
 	);
 }
 

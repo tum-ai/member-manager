@@ -37,6 +37,14 @@ export interface ResubmissionDetails {
 	/** Normalized IBAN; null for Vivid requests. */
 	payment_iban: string | null;
 	payment_bic: string | null;
+	/** Amount printed on the receipt; null for euro requests. */
+	receipt_amount: number | null;
+	/** ISO 4217 code of `receipt_amount`; null for euro requests. */
+	receipt_currency: string | null;
+	/** ECB units of `receipt_currency` per 1 EUR; null when unavailable. */
+	fx_rate: number | null;
+	/** Publication date of `fx_rate`; null when unavailable. */
+	fx_rate_date: string | null;
 }
 
 /** A replacement receipt. Omitted when the member keeps the current one. */

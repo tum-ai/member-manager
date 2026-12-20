@@ -22,6 +22,11 @@ import {
 	DepartmentReimbursementsQuerySchema,
 	listDepartmentReimbursements,
 } from "../lib/departmentReimbursements.js";
+import {
+	isIsoCurrencyCode,
+	resolveEcbExchangeRate,
+	resolveForeignCurrencyFields,
+} from "../lib/ecbExchangeRates.js";
 import { DatabaseError, ServiceUnavailableError } from "../lib/errors.js";
 import { extractReceiptFields } from "../lib/receiptExtraction.js";
 import {
@@ -163,12 +168,35 @@ const ReimbursementRequestFields = z.object({
 	submission_type: reimbursementSubmissionTypeSchema.default("reimbursement"),
 	payment_iban: z.string().trim().optional().nullable(),
 	payment_bic: z.string().trim().max(34).optional().nullable(),
+	receipt_amount: z.number().positive().optional().nullable(),
+	receipt_currency: z
+		.string()
+		.trim()
+		.toUpperCase()
+		.optional()
+		.nullable()
+		.refine(
+			(value) =>
+				value === null || value === undefined || isIsoCurrencyCode(value),
+			"Currency must be a 3-letter ISO 4217 code",
+		),
 	receipt_filename: z.string().trim().min(1).max(255).optional().nullable(),
 	receipt_mime_type: z.string().trim().min(1).max(120).optional().nullable(),
 	receipt_base64: z.string().trim().optional().nullable(),
 	receipt_storage_bucket: z.string().trim().max(120).optional().nullable(),
 	receipt_storage_path: z.string().trim().max(500).optional().nullable(),
 	receipt_size_bytes: z.number().int().positive().optional().nullable(),
+});
+
+// Not `.strict()`: on Vercel every request carries an extra `path` parameter.
+const ExchangeRateQuerySchema = z.object({
+	currency: z
+		.string()
+		.trim()
+		.toUpperCase()
+		.refine(isIsoCurrencyCode, "Currency must be a 3-letter ISO 4217 code"),
+	date: z.string().refine(isValidDate, "Invalid date"),
+	amount: z.coerce.number().positive().optional(),
 });
 
 /**
@@ -198,6 +226,7 @@ function refineReimbursementRequest({
 				path: ["receipt_base64"],
 			});
 		}
+		refineForeignCurrencyFields(body, context);
 		refineReimbursementPaymentAndReceipt(body, context);
 	};
 }
@@ -213,6 +242,32 @@ const ResubmitReimbursementSchema = ReimbursementRequestFields.superRefine(
 const ReimbursementRequestParamsSchema = z.object({
 	requestId: z.string().trim().min(1),
 });
+
+function refineForeignCurrencyFields(
+	body: z.infer<typeof ReimbursementRequestFields>,
+	context: z.RefinementCtx,
+): void {
+	const currency = body.receipt_currency?.trim().toUpperCase() || null;
+	const hasAmount =
+		body.receipt_amount !== null && body.receipt_amount !== undefined;
+	if (!currency || currency === "EUR") {
+		if (hasAmount || (currency === "EUR" && body.receipt_currency)) {
+			context.addIssue({
+				code: z.ZodIssueCode.custom,
+				message: "Omit receipt_amount and receipt_currency for euro requests",
+				path: ["receipt_currency"],
+			});
+		}
+		return;
+	}
+	if (!hasAmount) {
+		context.addIssue({
+			code: z.ZodIssueCode.custom,
+			message: "Receipt amount is required for a foreign-currency request",
+			path: ["receipt_amount"],
+		});
+	}
+}
 
 function refineReimbursementPaymentAndReceipt(
 	body: z.infer<typeof ReimbursementRequestFields>,
@@ -802,6 +857,17 @@ function createStatusNotificationPayload({
 		existingRequest.submission_type ?? "reimbursement",
 	);
 
+	const receiptAmount =
+		existingRequest.receipt_amount === null ||
+		existingRequest.receipt_amount === undefined
+			? null
+			: normalizeAmount(existingRequest.receipt_amount);
+	const receiptCurrency =
+		typeof existingRequest.receipt_currency === "string" &&
+		existingRequest.receipt_currency.trim()
+			? existingRequest.receipt_currency.trim().toUpperCase()
+			: null;
+
 	if (action === "mark_paid") {
 		return {
 			requestId,
@@ -809,6 +875,8 @@ function createStatusNotificationPayload({
 			requesterEmail,
 			submissionType,
 			amount: normalizeAmount(existingRequest.amount),
+			receiptAmount,
+			receiptCurrency,
 			statusType: "payment",
 			statusValue: "paid",
 			requestUrl: buildMemberReimbursementUrl(),
@@ -821,6 +889,8 @@ function createStatusNotificationPayload({
 		requesterEmail,
 		submissionType,
 		amount: normalizeAmount(existingRequest.amount),
+		receiptAmount,
+		receiptCurrency,
 		statusType: "approval",
 		statusValue: action === "approve" ? "approved" : "not_approved",
 		rejectionReason:
@@ -1131,6 +1201,26 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 			const user = (request as AuthenticatedRequest).user;
 			const { page } = DepartmentReimbursementsQuerySchema.parse(request.query);
 			return await listDepartmentReimbursements(user.id, page);
+		},
+	);
+
+	server.get(
+		"/reimbursements/exchange-rate",
+		{ preHandler: authenticate },
+		async (request, _reply) => {
+			const query = ExchangeRateQuerySchema.parse(request.query);
+			const result = await resolveEcbExchangeRate({
+				currency: query.currency,
+				date: query.date,
+				amount: query.amount,
+			});
+			return {
+				currency: result.currency,
+				available: result.available,
+				rate: result.rate,
+				rate_date: result.rateDate,
+				suggested_eur: result.suggestedEur,
+			};
 		},
 	);
 
@@ -1753,6 +1843,14 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 				});
 			}
 
+			const foreignCurrency = await resolveForeignCurrencyFields({
+				receiptAmount: body.receipt_amount,
+				receiptCurrency: body.receipt_currency,
+				date: body.date,
+				// Only invoices start from an ECB estimate.
+				lookupRate: body.submission_type === "invoice",
+			});
+
 			const reimbursement = encryptRecord(
 				{
 					user_id: user.id,
@@ -1765,6 +1863,7 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 					payment_bic: isVividReimbursement
 						? null
 						: body.payment_bic?.trim() || null,
+					...foreignCurrency,
 					receipt_filename: body.receipt_filename?.trim() || null,
 					receipt_mime_type: body.receipt_mime_type?.trim() || null,
 					receipt_base64: body.receipt_base64
@@ -1809,6 +1908,8 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 					submissionType: body.submission_type,
 					department: body.department.trim(),
 					amount: body.amount,
+					receiptAmount: foreignCurrency.receipt_amount,
+					receiptCurrency: foreignCurrency.receipt_currency,
 					reviewUrl: buildFinanceReviewUrl(),
 				});
 			} catch (notificationError) {
@@ -1851,6 +1952,14 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 				});
 			}
 
+			const foreignCurrency = await resolveForeignCurrencyFields({
+				receiptAmount: body.receipt_amount,
+				receiptCurrency: body.receipt_currency,
+				date: body.date,
+				// Only invoices start from an ECB estimate.
+				lookupRate: body.submission_type === "invoice",
+			});
+
 			const receiptStoragePath = normalizeMaybeString(
 				body.receipt_storage_path,
 			);
@@ -1871,6 +1980,10 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 						payment_bic: isVividReimbursement
 							? null
 							: body.payment_bic?.trim() || null,
+						receipt_amount: foreignCurrency.receipt_amount,
+						receipt_currency: foreignCurrency.receipt_currency,
+						fx_rate: foreignCurrency.fx_rate,
+						fx_rate_date: foreignCurrency.fx_rate_date,
 					},
 					receipt: hasNewReceipt
 						? {
@@ -1898,6 +2011,8 @@ export async function reimbursementRoutes(server: FastifyInstance) {
 					submissionType: body.submission_type,
 					department: body.department.trim(),
 					amount: body.amount,
+					receiptAmount: foreignCurrency.receipt_amount,
+					receiptCurrency: foreignCurrency.receipt_currency,
 					reviewUrl: buildFinanceReviewUrl(),
 					resubmission: {
 						count: resubmissionCount,

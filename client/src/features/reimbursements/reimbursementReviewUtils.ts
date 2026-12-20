@@ -1,4 +1,5 @@
 import { maskIban } from "@member-manager/shared";
+import { formatAmount } from "@/features/reimbursements/reimbursementSubmitUtils";
 import type {
 	ReimbursementApprovalStatus,
 	ReimbursementPaymentStatus,
@@ -14,11 +15,9 @@ export type ReimbursementReviewPaymentFilter =
 	| "closed"
 	| typeof ALL_REIMBURSEMENT_REVIEW_FILTER;
 
+/** Formats the euro payout alone (e.g. for the selectable review-queue figure). */
 export function formatReviewAmount(value: number): string {
-	return new Intl.NumberFormat("de-DE", {
-		style: "currency",
-		currency: "EUR",
-	}).format(Number(value));
+	return formatAmount(value);
 }
 
 export function formatReviewDate(value: string | undefined): string {
@@ -168,5 +167,9 @@ export function matchesReimbursementReviewSearch(
 		request.date,
 		request.receipt_filename,
 		String(request.amount),
+		request.receipt_currency,
+		request.receipt_amount !== null && request.receipt_amount !== undefined
+			? String(request.receipt_amount)
+			: null,
 	].some((value) => value?.toLowerCase().includes(search));
 }
